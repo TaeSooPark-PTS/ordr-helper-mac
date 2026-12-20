@@ -1,13 +1,21 @@
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::Duration;
 
+use crate::json::escape_json;
 use crate::reader::Snapshot;
 
 pub const DEFAULT_PORT: u16 = 25625;
+
+/// Upper bound on concurrently handled connections; extra connections are closed immediately.
+const MAX_CONNECTIONS: usize = 32;
+/// Upper bound on request head size (request line + headers).
+const MAX_REQUEST_BYTES: usize = 8 * 1024;
+
+const ALLOWED_ORIGINS: [&str; 2] = ["https://tmo.gg", "https://www.tmo.gg"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PostChatOutcome {
@@ -23,6 +31,7 @@ pub struct LocalServer {
 }
 
 impl LocalServer {
+    /// Binds `127.0.0.1:port` (port 0 picks a free port, see [`LocalServer::port`]).
     pub fn start(
         port: u16,
         shared: Arc<RwLock<Snapshot>>,
@@ -30,35 +39,51 @@ impl LocalServer {
     ) -> Result<Self, String> {
         let listener = TcpListener::bind(("127.0.0.1", port))
             .map_err(|e| format!("127.0.0.1:{} 바인드 실패: {}", port, e))?;
-        listener
-            .set_nonblocking(true)
-            .map_err(|e| format!("set_nonblocking 실패: {}", e))?;
+        let bound_port = listener
+            .local_addr()
+            .map_err(|e| format!("local_addr 실패: {}", e))?
+            .port();
 
         let stop_flag = Arc::new(AtomicBool::new(false));
         let stop_bg = Arc::clone(&stop_flag);
+        let active = Arc::new(AtomicUsize::new(0));
 
         thread::Builder::new()
             .name("tmo-http".into())
             .spawn(move || {
-                while !stop_bg.load(Ordering::Relaxed) {
-                    match listener.accept() {
-                        Ok((stream, _)) => {
-                            let snap_ref = Arc::clone(&shared);
-                            let chat_ref = Arc::clone(&on_postchat);
-                            thread::spawn(move || handle_client(stream, &snap_ref, &chat_ref));
-                        }
-                        Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                            thread::sleep(Duration::from_millis(12));
-                        }
+                // Blocking accept: no idle wakeups. `stop()` unblocks it with a self-connection.
+                for incoming in listener.incoming() {
+                    if stop_bg.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    let stream = match incoming {
+                        Ok(s) => s,
                         Err(_) => {
                             thread::sleep(Duration::from_millis(50));
+                            continue;
                         }
+                    };
+                    if active.fetch_add(1, Ordering::AcqRel) >= MAX_CONNECTIONS {
+                        active.fetch_sub(1, Ordering::AcqRel);
+                        let _ = stream.shutdown(Shutdown::Both);
+                        continue;
                     }
+                    let guard = ActiveGuard(Arc::clone(&active));
+                    let snap_ref = Arc::clone(&shared);
+                    let chat_ref = Arc::clone(&on_postchat);
+                    // If spawning fails the closure (and `guard`) is dropped, releasing the slot.
+                    let _ = thread::Builder::new().name("tmo-http-conn".into()).spawn(move || {
+                        let _guard = guard;
+                        handle_client(stream, &snap_ref, &chat_ref);
+                    });
                 }
             })
             .map_err(|e| format!("서버 스레드 생성 실패: {}", e))?;
 
-        Ok(Self { stop_flag, port })
+        Ok(Self {
+            stop_flag,
+            port: bound_port,
+        })
     }
 
     pub fn port(&self) -> u16 {
@@ -66,7 +91,13 @@ impl LocalServer {
     }
 
     pub fn stop(&self) {
-        self.stop_flag.store(true, Ordering::Relaxed);
+        if !self.stop_flag.swap(true, Ordering::AcqRel) {
+            // Wake the blocking accept() so the listener thread can observe the stop flag.
+            let _ = TcpStream::connect_timeout(
+                &std::net::SocketAddr::from(([127, 0, 0, 1], self.port)),
+                Duration::from_millis(200),
+            );
+        }
     }
 }
 
@@ -76,17 +107,74 @@ impl Drop for LocalServer {
     }
 }
 
+struct ActiveGuard(Arc<AtomicUsize>);
+
+impl Drop for ActiveGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// Reads until the end of the request head (`\r\n\r\n`), EOF, timeout or the size limit.
+fn read_request_head(stream: &mut TcpStream) -> Option<Vec<u8>> {
+    let mut buf = Vec::with_capacity(1024);
+    let mut chunk = [0u8; 2048];
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                buf.extend_from_slice(&chunk[..n]);
+                if buf.windows(4).any(|w| w == b"\r\n\r\n") || buf.len() >= MAX_REQUEST_BYTES {
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    if buf.is_empty() {
+        None
+    } else {
+        Some(buf)
+    }
+}
+
+/// `true` only for loopback host names, compared exactly (port optional). Rejects look-alikes such
+/// as `127.0.0.1.evil.example`, which is what a DNS-rebinding page would send.
+pub fn is_allowed_host(raw: &str) -> bool {
+    let h = raw.trim().to_ascii_lowercase();
+    let valid_port = |p: &str| !p.is_empty() && p.len() <= 5 && p.bytes().all(|b| b.is_ascii_digit());
+    if let Some(rest) = h.strip_prefix('[') {
+        let Some((inner, tail)) = rest.split_once(']') else {
+            return false;
+        };
+        let port_ok = tail.is_empty() || tail.strip_prefix(':').map(valid_port).unwrap_or(false);
+        return port_ok && inner == "::1";
+    }
+    let name = match h.rsplit_once(':') {
+        Some((name, port)) => {
+            if !valid_port(port) {
+                return false;
+            }
+            name
+        }
+        None => h.as_str(),
+    };
+    name == "127.0.0.1" || name == "localhost"
+}
+
+fn allowed_origin(origin: &str) -> Option<&'static str> {
+    ALLOWED_ORIGINS.iter().copied().find(|o| *o == origin)
+}
+
 fn handle_client(mut stream: TcpStream, shared: &Arc<RwLock<Snapshot>>, on_postchat: &PostChatHandler) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
 
-    let mut buf = [0u8; 4096];
-    let n = match stream.read(&mut buf) {
-        Ok(n) if n > 0 => n,
-        _ => return,
+    let Some(raw) = read_request_head(&mut stream) else {
+        return;
     };
-    let req = String::from_utf8_lossy(&buf[..n]);
+    let req = String::from_utf8_lossy(&raw);
     let mut lines = req.split("\r\n");
     let Some(first) = lines.next() else { return };
     let mut parts = first.split_whitespace();
@@ -104,28 +192,31 @@ fn handle_client(mut stream: TcpStream, shared: &Arc<RwLock<Snapshot>>, on_postc
             let kl = k.trim().to_ascii_lowercase();
             let val = v.trim();
             if kl == "host" {
-                host = Some(val.to_ascii_lowercase());
+                host = Some(val.to_string());
             } else if kl == "origin" {
                 origin = Some(val.to_string());
             }
         }
     }
 
-    // Host & Origin guard matching official TMO.GG Desktop
+    // Host guard (anti DNS-rebinding): exact loopback names only.
     if let Some(ref h) = host {
-        if !h.starts_with("127.0.0.1") && !h.starts_with("localhost") {
-            write_response(&mut stream, "403 Forbidden", "https://tmo.gg", r#"{"error":"Host not allowed"}"#);
+        if !is_allowed_host(h) {
+            write_response(&mut stream, "403 Forbidden", ALLOWED_ORIGINS[0], r#"{"error":"Host not allowed"}"#);
             return;
         }
     }
+    // Origin guard: browsers always send Origin on the cross-origin fetches TMO.GG makes.
+    // A missing Origin is only tolerated for read-only endpoints (local tools / curl).
     let reply_origin = match origin.as_deref() {
-        Some("https://tmo.gg") => "https://tmo.gg",
-        Some("https://www.tmo.gg") => "https://www.tmo.gg",
-        Some(_) => {
-            write_response(&mut stream, "403 Forbidden", "https://tmo.gg", r#"{"error":"Origin not allowed"}"#);
-            return;
-        }
-        None => "https://tmo.gg",
+        Some(o) => match allowed_origin(o) {
+            Some(allowed) => allowed,
+            None => {
+                write_response(&mut stream, "403 Forbidden", ALLOWED_ORIGINS[0], r#"{"error":"Origin not allowed"}"#);
+                return;
+            }
+        },
+        None => ALLOWED_ORIGINS[0],
     };
 
     if method == "OPTIONS" {
@@ -133,15 +224,26 @@ fn handle_client(mut stream: TcpStream, shared: &Arc<RwLock<Snapshot>>, on_postc
         return;
     }
 
-    let snap = shared.read().map(|g| g.clone()).unwrap_or_default();
-
     if method == "GET" {
         if let Some(raw_cmd) = path
             .strip_prefix("/warcraft3/postchat/")
             .or_else(|| path.strip_prefix("/postchat/"))
         {
+            // postchat has side effects (clipboard + optional keystrokes into WC3). It must come
+            // from the TMO.GG page itself: a no-Origin GET is what an <img>/<script> tag on any
+            // other website would produce.
+            if origin.is_none() {
+                write_response(
+                    &mut stream,
+                    "403 Forbidden",
+                    reply_origin,
+                    r#"{"error":"Origin required"}"#,
+                );
+                return;
+            }
             match sanitize_postchat_command(raw_cmd) {
                 Some(cmd) => {
+                    let snap = shared.read().map(|g| g.clone()).unwrap_or_default();
                     let outcome = on_postchat(&snap, &cmd);
                     let mode = match outcome {
                         PostChatOutcome::AutoTyped => "typed",
@@ -170,14 +272,19 @@ fn handle_client(mut stream: TcpStream, shared: &Arc<RwLock<Snapshot>>, on_postc
 
     match (method, path) {
         ("GET", "/status") => {
-            let body = r#"{"client":"native","version":"0.3.0","isSignin":false,"modules":[{"id":"warcraft3","version":"1.1.0.0"}]}"#;
-            write_response(&mut stream, "200 OK", reply_origin, body);
+            let body = format!(
+                r#"{{"client":"native","version":"{}","isSignin":false,"modules":[{{"id":"warcraft3","version":"1.1.0.0"}}]}}"#,
+                env!("CARGO_PKG_VERSION")
+            );
+            write_response(&mut stream, "200 OK", reply_origin, &body);
         }
         ("GET", "/warcraft3/datas") | ("GET", "/datas") => {
+            let snap = shared.read().map(|g| g.clone()).unwrap_or_default();
             let body = format_datas_json(&snap);
             write_response(&mut stream, "200 OK", reply_origin, &body);
         }
         ("GET", "/warcraft3/info") | ("GET", "/info") => {
+            let snap = shared.read().map(|g| g.clone()).unwrap_or_default();
             let body = format!(
                 r#"{{"inGame":{},"attached":{},"playerId":{},"platform":"macos-rust","offsets":"{}"}}"#,
                 snap.in_game,
@@ -271,22 +378,6 @@ pub fn format_datas_json(snap: &Snapshot) -> String {
     out
 }
 
-fn escape_json(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {}
-            c => out.push(c),
-        }
-    }
-    out
-}
-
 fn write_response(stream: &mut TcpStream, status: &str, origin: &str, body: &str) {
     let resp = format!(
         "HTTP/1.1 {status}\r\n\
@@ -294,6 +385,7 @@ fn write_response(stream: &mut TcpStream, status: &str, origin: &str, body: &str
          Content-Length: {len}\r\n\
          Cache-Control: no-store\r\n\
          Access-Control-Allow-Origin: {origin}\r\n\
+         Vary: Origin\r\n\
          Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n\
          Access-Control-Allow-Headers: Content-Type, Authorization, Cache-Control\r\n\
          Access-Control-Allow-Private-Network: true\r\n\
@@ -302,4 +394,211 @@ fn write_response(stream: &mut TcpStream, status: &str, origin: &str, body: &str
         len = body.len()
     );
     let _ = stream.write_all(resp.as_bytes());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    struct TestServer {
+        srv: LocalServer,
+        captured: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl TestServer {
+        fn start() -> Self {
+            let shared = Arc::new(RwLock::new(Snapshot {
+                attached: true,
+                in_game: true,
+                pid: 999,
+                local_player_id: 0,
+                units: [
+                    ("300h".to_string(), 2),
+                    ("810e".to_string(), 3),
+                    ("AI00".to_string(), 1),
+                ]
+                .into_iter()
+                .collect(),
+                banned: vec!["200h".to_string()],
+                play_count: 1,
+                overlay_session: "rust-test-1".to_string(),
+                ..Snapshot::default()
+            }));
+            let captured = Arc::new(Mutex::new(Vec::<String>::new()));
+            let cap_clone = Arc::clone(&captured);
+            let handler = Arc::new(move |_snap: &Snapshot, cmd: &str| {
+                cap_clone.lock().unwrap().push(cmd.to_string());
+                PostChatOutcome::CopiedOnly
+            });
+            // Port 0: never collides with a running app or a parallel test.
+            let srv = LocalServer::start(0, shared, handler).expect("start test server");
+            Self { srv, captured }
+        }
+
+        fn raw(&self, req: &str) -> String {
+            let mut s = TcpStream::connect(("127.0.0.1", self.srv.port())).expect("connect");
+            s.write_all(req.as_bytes()).unwrap();
+            let mut resp = String::new();
+            s.read_to_string(&mut resp).unwrap();
+            resp
+        }
+
+        fn get(&self, path: &str, host: &str, origin: Option<&str>) -> String {
+            let origin_line = origin.map(|o| format!("Origin: {}\r\n", o)).unwrap_or_default();
+            self.raw(&format!("GET {} HTTP/1.1\r\nHost: {}\r\n{}\r\n", path, host, origin_line))
+        }
+    }
+
+    #[test]
+    fn protocol_endpoints_and_postchat() {
+        let t = TestServer::start();
+        let host = format!("127.0.0.1:{}", t.srv.port());
+
+        let r1 = t.get("/status", &host, Some("https://tmo.gg"));
+        assert!(r1.starts_with("HTTP/1.1 200 OK"), "{}", r1);
+        assert!(r1.contains("Access-Control-Allow-Origin: https://tmo.gg"));
+        assert!(r1.contains("Access-Control-Allow-Private-Network: true"));
+        assert!(r1.contains(r#""client":"native""#));
+        assert!(r1.contains(&format!(r#""version":"{}""#, env!("CARGO_PKG_VERSION"))));
+
+        let r2 = t.raw(&format!(
+            "OPTIONS /warcraft3/datas HTTP/1.1\r\nHost: {}\r\nOrigin: https://tmo.gg\r\n\r\n",
+            host
+        ));
+        assert!(r2.starts_with("HTTP/1.1 204 No Content"));
+
+        let r3 = t.get("/warcraft3/datas", &host, Some("https://www.tmo.gg"));
+        assert!(r3.starts_with("HTTP/1.1 200 OK"));
+        assert!(r3.contains("Access-Control-Allow-Origin: https://www.tmo.gg"));
+        assert!(r3.contains(r#""300h":2"#));
+        assert!(r3.contains(r#""banned":["200h"]"#));
+
+        let r4 = t.get(
+            "/warcraft3/postchat/%EB%A0%88%EB%B2%A0%EC%B9%B4%EC%A1%B0%ED%95%A9?buildHelperSession=s1",
+            &host,
+            Some("https://tmo.gg"),
+        );
+        assert!(r4.starts_with("HTTP/1.1 200 OK"));
+        assert!(r4.contains(r#""mode":"copied""#));
+        assert!(r4.contains("레베카조합"));
+
+        let r5 = t.get("/warcraft3/postchat/bad%0Aline", &host, Some("https://tmo.gg"));
+        assert!(r5.starts_with("HTTP/1.1 400 Bad Request"));
+
+        let r7 = t.raw(&format!(
+            "POST /warcraft3/build-helper/overlay HTTP/1.1\r\nHost: {}\r\nOrigin: https://tmo.gg\r\nContent-Length: 2\r\n\r\n{{}}",
+            host
+        ));
+        assert!(r7.starts_with("HTTP/1.1 200 OK"));
+        assert!(r7.contains(r#""ok":true"#));
+
+        // Read-only endpoints still work for local tools without an Origin header.
+        let r8 = t.get("/status", "localhost", None);
+        assert!(r8.starts_with("HTTP/1.1 200 OK"));
+
+        assert_eq!(t.captured.lock().unwrap().as_slice(), &["레베카조합"]);
+        t.srv.stop();
+    }
+
+    #[test]
+    fn postchat_requires_trusted_origin() {
+        let t = TestServer::start();
+        let host = format!("127.0.0.1:{}", t.srv.port());
+
+        // Foreign origin
+        let r = t.get("/warcraft3/postchat/rebecca", &host, Some("https://evil.example"));
+        assert!(r.starts_with("HTTP/1.1 403 Forbidden"));
+        // Sandboxed iframe / file:// pages send "null"
+        let r = t.get("/warcraft3/postchat/rebecca", &host, Some("null"));
+        assert!(r.starts_with("HTTP/1.1 403 Forbidden"));
+        // Look-alike origin
+        let r = t.get("/warcraft3/postchat/rebecca", &host, Some("https://tmo.gg.evil.example"));
+        assert!(r.starts_with("HTTP/1.1 403 Forbidden"));
+        // No Origin at all (what <img src=...> on another site produces)
+        let r = t.get("/warcraft3/postchat/rebecca", &host, None);
+        assert!(r.starts_with("HTTP/1.1 403 Forbidden"), "{}", r);
+        let r = t.get("/postchat/rebecca", &host, None);
+        assert!(r.starts_with("HTTP/1.1 403 Forbidden"));
+
+        assert!(t.captured.lock().unwrap().is_empty());
+        t.srv.stop();
+    }
+
+    #[test]
+    fn dns_rebinding_hosts_are_rejected() {
+        let t = TestServer::start();
+        for bad in [
+            "127.0.0.1.evil.example",
+            "127.0.0.1.evil.example:25625",
+            "localhost.evil.example",
+            "localhostx:25625",
+            "evil.example",
+        ] {
+            let r = t.get("/warcraft3/datas", bad, None);
+            assert!(r.starts_with("HTTP/1.1 403 Forbidden"), "host {} -> {}", bad, r);
+        }
+        let r = t.get("/warcraft3/postchat/rebecca", "127.0.0.1.evil.example", Some("https://tmo.gg"));
+        assert!(r.starts_with("HTTP/1.1 403 Forbidden"));
+        assert!(t.captured.lock().unwrap().is_empty());
+        t.srv.stop();
+    }
+
+    #[test]
+    fn host_matching_rules() {
+        for ok in ["127.0.0.1", "127.0.0.1:25625", "localhost", "LOCALHOST:25625", "[::1]", "[::1]:25625"] {
+            assert!(is_allowed_host(ok), "{}", ok);
+        }
+        for bad in [
+            "",
+            "127.0.0.1:",
+            "127.0.0.1:abc",
+            "127.0.0.1:25625:1",
+            "[::1",
+            "[::2]:25625",
+            "[::1]x",
+            "127.0.0.10",
+            "127.0.0.1.nip.io",
+        ] {
+            assert!(!is_allowed_host(bad), "{}", bad);
+        }
+    }
+
+    #[test]
+    fn request_split_across_packets_is_read_whole() {
+        let t = TestServer::start();
+        let mut s = TcpStream::connect(("127.0.0.1", t.srv.port())).unwrap();
+        s.write_all(b"GET /warcraft3/postchat/abc HTTP/1.1\r\nHost: 127.0.0.1\r\n").unwrap();
+        s.flush().unwrap();
+        thread::sleep(Duration::from_millis(50));
+        s.write_all(b"Origin: https://tmo.gg\r\n\r\n").unwrap();
+        let mut resp = String::new();
+        s.read_to_string(&mut resp).unwrap();
+        assert!(resp.starts_with("HTTP/1.1 200 OK"), "{}", resp);
+        assert_eq!(t.captured.lock().unwrap().as_slice(), &["abc"]);
+        t.srv.stop();
+    }
+
+    #[test]
+    fn stop_unblocks_listener_and_frees_port() {
+        let t = TestServer::start();
+        let port = t.srv.port();
+        t.srv.stop();
+        thread::sleep(Duration::from_millis(100));
+        // Listener thread exited and dropped the socket, so the port can be bound again.
+        let rebound = TcpListener::bind(("127.0.0.1", port));
+        assert!(rebound.is_ok());
+    }
+
+    #[test]
+    fn sanitize_rejects_bad_commands() {
+        assert_eq!(sanitize_postchat_command("%EB%A0%88").as_deref(), Some("레"));
+        assert!(sanitize_postchat_command("").is_none());
+        assert!(sanitize_postchat_command("%20%20").is_none());
+        assert!(sanitize_postchat_command("a%0Db").is_none());
+        assert!(sanitize_postchat_command("%E").is_none());
+        assert!(sanitize_postchat_command("%ZZ").is_none());
+        assert!(sanitize_postchat_command("%FF").is_none());
+        assert!(sanitize_postchat_command(&"a".repeat(97)).is_none());
+    }
 }

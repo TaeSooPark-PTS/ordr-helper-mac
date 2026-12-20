@@ -1,103 +1,26 @@
-#import <ApplicationServices/ApplicationServices.h>
-#import <Carbon/Carbon.h>
-#import <Cocoa/Cocoa.h>
-#import <WebKit/WebKit.h>
+#import "menubar_internal.h"
 
-typedef void (*VoidCallback)(void);
-typedef void (*BoolCallback)(int32_t);
-typedef void (*StrCallback)(const char *);
-
-static VoidCallback g_on_rescan = NULL;
-static VoidCallback g_on_quit = NULL;
-static BoolCallback g_on_autochat_changed = NULL;
-static VoidCallback g_on_manual_clear = NULL;
-static StrCallback g_on_quick_chat = NULL;
-static VoidCallback g_on_open_rules = NULL;
+VoidCallback g_on_rescan = NULL;
+VoidCallback g_on_quit = NULL;
+BoolCallback g_on_autochat_changed = NULL;
+VoidCallback g_on_manual_clear = NULL;
+StrCallback g_on_quick_chat = NULL;
+VoidCallback g_on_open_rules = NULL;
 static BOOL g_open_window_on_launch = YES;
-
-static const CGKeyCode kKeyReturn = 0x24;
-static const CGKeyCode kKeyAnsiV = 0x09;
 
 static const UInt32 kHotKeyOverlayId = 1;
 static const UInt32 kHotKeyClickThroughId = 2;
 
-static NSString *const kTmoHelperURL = @"https://tmo.gg/g/ord/build-helper";
-static NSString *const kAutoChatPrefKey = @"ORDRHelperAutoChatEnabled";
-static NSString *const kOverlayAlphaPrefKey = @"ORDRHelperOverlayAlpha";
-static NSString *const kOverlayFramePrefKey = @"ORDRHelperOverlayFrame";
-static NSString *const kQuickCmdsPrefKey = @"ORDRHelperQuickCommands";
-static NSString *const kLaunchAgentLabel = @"com.ordrhelper.mac";
-static NSString *const kLaunchAgentRelPath = @"Library/LaunchAgents/com.ordrhelper.mac.plist";
-static NSString *const kLegacyLaunchAgentRelPath = @"Library/LaunchAgents/gg.tmo.mac.plist";
-static NSString *const kClearsRelDir = @"Library/Application Support/ordr_helper_mac";
-static NSString *const kClearsRelPath = @"Library/Application Support/ordr_helper_mac/clears.json";
+NSString *const kTmoHelperURL = @"https://tmo.gg/g/ord/build-helper";
+NSString *const kAutoChatPrefKey = @"ORDRHelperAutoChatEnabled";
+NSString *const kOverlayAlphaPrefKey = @"ORDRHelperOverlayAlpha";
+NSString *const kOverlayFramePrefKey = @"ORDRHelperOverlayFrame";
+NSString *const kQuickCmdsPrefKey = @"ORDRHelperQuickCommands";
+NSString *const kAppSupportRelDir = @"Library/Application Support/ordr_helper_mac";
+NSString *const kClearsRelPath = @"Library/Application Support/ordr_helper_mac/clears.json";
+NSString *const kClearsArchiveRelPath = @"Library/Application Support/ordr_helper_mac/clears_archive.json";
 
-static void send_key_event(CGKeyCode keyCode, CGEventFlags flags) {
-    CGEventRef down = CGEventCreateKeyboardEvent(NULL, keyCode, true);
-    CGEventRef up = CGEventCreateKeyboardEvent(NULL, keyCode, false);
-    if (down) {
-        CGEventSetFlags(down, flags);
-        CGEventPost(kCGHIDEventTap, down);
-        CFRelease(down);
-    }
-    if (up) {
-        CGEventSetFlags(up, flags);
-        CGEventPost(kCGHIDEventTap, up);
-        CFRelease(up);
-    }
-}
-
-static NSString *launch_agent_path(void) {
-    return [NSHomeDirectory() stringByAppendingPathComponent:kLaunchAgentRelPath];
-}
-
-static BOOL is_login_item_installed(void) {
-    return [[NSFileManager defaultManager] fileExistsAtPath:launch_agent_path()];
-}
-
-static BOOL set_login_item_enabled(BOOL enabled) {
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSString *plistPath = launch_agent_path();
-    NSString *legacyPath = [NSHomeDirectory() stringByAppendingPathComponent:kLegacyLaunchAgentRelPath];
-    if ([fm fileExistsAtPath:legacyPath]) {
-        [fm removeItemAtPath:legacyPath error:nil];
-    }
-
-    if (!enabled) {
-        if ([fm fileExistsAtPath:plistPath]) {
-            return [fm removeItemAtPath:plistPath error:nil];
-        }
-        return YES;
-    }
-
-    NSString *execPath = [[NSBundle mainBundle] executablePath];
-    if (!execPath || execPath.length == 0) {
-        execPath = [[[NSProcessInfo processInfo] arguments] firstObject];
-    }
-    if (!execPath || execPath.length == 0) {
-        return NO;
-    }
-
-    NSString *agentsDir = [plistPath stringByDeletingLastPathComponent];
-    [fm createDirectoryAtPath:agentsDir withIntermediateDirectories:YES attributes:nil error:nil];
-
-    NSDictionary *plistDict = @{
-        @"Label" : kLaunchAgentLabel,
-        @"ProgramArguments" : @[ execPath, @"--background" ],
-        @"RunAtLoad" : @YES,
-        @"KeepAlive" : @NO,
-        @"ProcessType" : @"Interactive",
-    };
-    NSError *err = nil;
-    NSData *xmlData = [NSPropertyListSerialization dataWithPropertyList:plistDict
-                                                                 format:NSPropertyListXMLFormat_v1_0
-                                                                options:0
-                                                                  error:&err];
-    if (!xmlData || err) {
-        return NO;
-    }
-    return [xmlData writeToFile:plistPath atomically:YES];
-}
+OrdrMenuController *g_controller = nil;
 
 static double load_saved_overlay_alpha(void) {
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
@@ -108,23 +31,6 @@ static double load_saved_overlay_alpha(void) {
     if (v < 0.40) v = 0.40;
     if (v > 1.00) v = 1.00;
     return v;
-}
-
-static NSRect load_saved_overlay_frame(void) {
-    NSString *saved = [[NSUserDefaults standardUserDefaults] stringForKey:kOverlayFramePrefKey];
-    if (saved && saved.length > 0) {
-        NSRect r = NSRectFromString(saved);
-        if (r.size.width >= 340 && r.size.height >= 340) {
-            return r;
-        }
-    }
-    NSScreen *screen = [NSScreen mainScreen];
-    NSRect vis = screen ? screen.visibleFrame : NSMakeRect(0, 0, 1440, 900);
-    CGFloat w = 470.0;
-    CGFloat h = MIN(700.0, vis.size.height - 40.0);
-    CGFloat x = NSMaxX(vis) - w - 18.0;
-    CGFloat y = NSMaxY(vis) - h - 18.0;
-    return NSMakeRect(x, y, w, h);
 }
 
 static NSArray<NSString *> *default_quick_commands(void) {
@@ -150,24 +56,7 @@ static NSArray<NSString *> *load_quick_commands(void) {
     return default_quick_commands();
 }
 
-static NSString *format_duration_ko(NSInteger secs) {
-    if (secs <= 0) return @"-";
-    NSInteger m = secs / 60;
-    NSInteger s = secs % 60;
-    return [NSString stringWithFormat:@"%ld분 %02ld초", (long)m, (long)s];
-}
-
-static NSString *format_duration_short(NSInteger secs) {
-    if (secs <= 0) return @"-";
-    NSInteger m = secs / 60;
-    NSInteger s = secs % 60;
-    return [NSString stringWithFormat:@"%ld:%02ld", (long)m, (long)s];
-}
-
 // MARK: - Native Flipped Card Helpers
-
-@interface OrdrFlippedView : NSView
-@end
 
 @implementation OrdrFlippedView
 - (BOOL)isFlipped {
@@ -175,7 +64,7 @@ static NSString *format_duration_short(NSInteger secs) {
 }
 @end
 
-static NSTextField *make_label(NSRect frame, NSString *text, NSFont *font, NSColor *color) {
+NSTextField *make_label(NSRect frame, NSString *text, NSFont *font, NSColor *color) {
     NSTextField *tf = [[NSTextField alloc] initWithFrame:frame];
     tf.stringValue = text ?: @"";
     tf.font = font;
@@ -189,7 +78,7 @@ static NSTextField *make_label(NSRect frame, NSString *text, NSFont *font, NSCol
     return tf;
 }
 
-static NSView *make_card(NSRect frame) {
+NSView *make_card(NSRect frame) {
     NSBox *box = [[NSBox alloc] initWithFrame:frame];
     box.boxType = NSBoxCustom;
     box.titlePosition = NSNoTitle;
@@ -203,7 +92,7 @@ static NSView *make_card(NSRect frame) {
     return box;
 }
 
-static NSButton *make_button(NSRect frame, NSString *title, id target, SEL action) {
+NSButton *make_button(NSRect frame, NSString *title, id target, SEL action) {
     NSButton *btn = [[NSButton alloc] initWithFrame:frame];
     btn.title = title;
     btn.bezelStyle = NSBezelStyleRounded;
@@ -216,70 +105,7 @@ static NSButton *make_button(NSRect frame, NSString *title, id target, SEL actio
 
 // MARK: - Main Controller (Menu Bar + Mini Status Window + On-Demand Overlay + Clear Stats Viewer)
 
-@interface OrdrMenuController : NSObject <NSApplicationDelegate, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate>
-// Menu bar items
-@property (strong) NSStatusItem *statusItem;
-@property (strong) NSMenuItem *overlayToggleMenuItem;
-@property (strong) NSMenuItem *overlayClickThroughMenuItem;
-@property (strong) NSMenuItem *stateLine;
-@property (strong) NSMenuItem *extraLine;
-@property (strong) NSMenuItem *clearsLine;
-@property (strong) NSMenuItem *postchatLine;
-@property (strong) NSMenuItem *serverLine;
-@property (strong) NSMenuItem *offsetLine;
-@property (strong) NSMenuItem *autoChatItem;
-@property (strong) NSMenuItem *loginItem;
 
-// Mini GUI window & controls
-@property (strong) NSWindow *panelWindow;
-@property (strong) NSTextField *winDotLabel;
-@property (strong) NSTextField *winBadgeLabel;
-@property (strong) NSTextField *winStateLabel;
-@property (strong) NSTextField *winExtraLabel;
-@property (strong) NSTextField *winServerLabel;
-@property (strong) NSTextField *winOffsetLabel;
-@property (strong) NSButton *winOverlayBtn;
-@property (strong) NSSlider *winOverlayAlphaSlider;
-@property (strong) NSTextField *winOverlayAlphaLabel;
-@property (strong) NSButton *winOverlayClickThroughCheck;
-@property (strong) NSView *winQuickBarContainer;
-@property (strong) NSButton *winAutoChatCheck;
-@property (strong) NSTextField *winAutoChatSubLabel;
-@property (strong) NSTextField *winPostchatLabel;
-@property (strong) NSButton *winLoginCheck;
-@property (strong) NSTextField *winClearsLabel;
-
-// On-demand floating WKWebView overlay (nil when closed -> 0 MB extra RAM)
-@property (strong) NSPanel *overlayPanel;
-@property (strong) WKWebView *overlayWebView;
-@property (strong) NSSlider *overlayBarSlider;
-@property (strong) NSTextField *overlayBarAlphaLabel;
-@property (strong) NSView *overlayQuickBarContainer;
-@property (assign) double overlayAlpha;
-@property (assign) BOOL overlayClickThrough;
-
-// Quick commands
-@property (strong) NSArray<NSString *> *quickCommands;
-
-// Clear History & Stats Window
-@property (strong) NSWindow *clearsWindow;
-@property (strong) NSTableView *clearsTable;
-@property (strong) NSTextField *statTotalVal;
-@property (strong) NSTextField *statFastestVal;
-@property (strong) NSTextField *statAvgVal;
-@property (strong) NSTextField *clearsFeedbackLabel;
-@property (strong) NSArray<NSDictionary *> *clearRows;
-
-// Carbon Global HotKeys (zero extra permissions required)
-@property (assign) EventHandlerRef hotKeyHandler;
-@property (assign) EventHotKeyRef hotKeyOverlayRef;
-@property (assign) EventHotKeyRef hotKeyClickThroughRef;
-
-- (void)handleHotKeyId:(UInt32)hkId;
-- (void)reloadClearsWindowData;
-@end
-
-static OrdrMenuController *g_controller = nil;
 
 static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef theEvent, void *userData) {
     (void)nextHandler;
@@ -316,11 +142,12 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
     BOOL savedAuto = [[NSUserDefaults standardUserDefaults] boolForKey:kAutoChatPrefKey];
     [self applyAutoChatState:savedAuto notifyRust:YES];
 
+    // Re-register (and migrate a legacy ~/Library/LaunchAgents entry) without prompting.
     BOOL loginOn = is_login_item_installed();
     if (loginOn) {
-        set_login_item_enabled(YES);
+        set_login_item_enabled(YES, NO);
     }
-    [self applyLoginItemState:loginOn];
+    [self applyLoginItemState:is_login_item_installed()];
     [self syncOverlayControls];
     [self rebuildQuickCommandButtons];
 
@@ -565,7 +392,7 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
     [root addSubview:self.winBadgeLabel];
 
     NSTextField *verLbl = make_label(NSMakeRect(352, 17, 44, 18),
-                                     @"v0.3.0",
+                                     @"v" ORDR_VERSION,
                                      [NSFont systemFontOfSize:11.0],
                                      [NSColor tertiaryLabelColor]);
     verLbl.alignment = NSTextAlignmentRight;
@@ -844,451 +671,6 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
     }
 }
 
-// MARK: - On-Demand WKWebView Floating Overlay
-
-- (void)openOverlay {
-    if (self.overlayPanel) {
-        [self.overlayPanel orderFrontRegardless];
-        [self syncOverlayControls];
-        return;
-    }
-
-    NSRect frame = load_saved_overlay_frame();
-    NSWindowStyleMask style = NSWindowStyleMaskTitled
-                            | NSWindowStyleMaskClosable
-                            | NSWindowStyleMaskResizable
-                            | NSWindowStyleMaskUtilityWindow
-                            | NSWindowStyleMaskNonactivatingPanel;
-    NSPanel *panel = [[NSPanel alloc] initWithContentRect:frame
-                                                styleMask:style
-                                                  backing:NSBackingStoreBuffered
-                                                    defer:NO];
-    panel.floatingPanel = YES;
-    panel.level = NSFloatingWindowLevel;
-    panel.hidesOnDeactivate = NO;
-    panel.becomesKeyOnlyIfNeeded = YES;
-    panel.releasedWhenClosed = NO;
-    panel.minSize = NSMakeSize(340.0, 340.0);
-    panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces
-                             | NSWindowCollectionBehaviorFullScreenAuxiliary;
-    panel.alphaValue = self.overlayAlpha;
-    panel.ignoresMouseEvents = self.overlayClickThrough;
-    panel.delegate = self;
-
-    NSRect contentBounds = panel.contentView.bounds;
-    CGFloat bar1H = 28.0;
-    CGFloat bar2H = 26.0;
-    CGFloat totalTopH = bar1H + bar2H;
-
-    // Row 1: Opacity slider + Click-Through (⌥⌘T) + Reload
-    NSView *topBar = [[NSView alloc] initWithFrame:NSMakeRect(0, contentBounds.size.height - bar1H, contentBounds.size.width, bar1H)];
-    topBar.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-
-    NSTextField *lbl = make_label(NSMakeRect(8, 5, 38, 17),
-                                  @"투명도",
-                                  [NSFont systemFontOfSize:11.0 weight:NSFontWeightMedium],
-                                  [NSColor secondaryLabelColor]);
-    [topBar addSubview:lbl];
-
-    NSSlider *slider = [[NSSlider alloc] initWithFrame:NSMakeRect(48, 4, 108, 20)];
-    slider.minValue = 0.40;
-    slider.maxValue = 1.00;
-    slider.doubleValue = self.overlayAlpha;
-    slider.continuous = YES;
-    slider.target = self;
-    slider.action = @selector(overlayAlphaChanged:);
-    [topBar addSubview:slider];
-    self.overlayBarSlider = slider;
-
-    NSTextField *pct = make_label(NSMakeRect(160, 5, 36, 17),
-                                  [NSString stringWithFormat:@"%d%%", (int)llround(self.overlayAlpha * 100.0)],
-                                  [NSFont monospacedDigitSystemFontOfSize:11.0 weight:NSFontWeightMedium],
-                                  [NSColor secondaryLabelColor]);
-    [topBar addSubview:pct];
-    self.overlayBarAlphaLabel = pct;
-
-    NSButton *ctBtn = make_button(NSMakeRect(contentBounds.size.width - 150, 3, 94, 22),
-                                  @"투과 (⌥⌘T)",
-                                  self,
-                                  @selector(toggleOverlayClickThrough:));
-    ctBtn.controlSize = NSControlSizeSmall;
-    ctBtn.font = [NSFont systemFontOfSize:10.5 weight:NSFontWeightMedium];
-    ctBtn.autoresizingMask = NSViewMinXMargin;
-    [topBar addSubview:ctBtn];
-
-    NSButton *reloadBtn = make_button(NSMakeRect(contentBounds.size.width - 52, 3, 44, 22),
-                                      @"↻",
-                                      self,
-                                      @selector(reloadOverlay:));
-    reloadBtn.controlSize = NSControlSizeSmall;
-    reloadBtn.font = [NSFont systemFontOfSize:12.0 weight:NSFontWeightMedium];
-    reloadBtn.autoresizingMask = NSViewMinXMargin;
-    [topBar addSubview:reloadBtn];
-    [panel.contentView addSubview:topBar];
-
-    // Row 2: Quick chat macro bar right inside overlay
-    OrdrFlippedView *quickRow = [[OrdrFlippedView alloc] initWithFrame:NSMakeRect(8, contentBounds.size.height - totalTopH, contentBounds.size.width - 16, bar2H)];
-    quickRow.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-    [panel.contentView addSubview:quickRow];
-    self.overlayQuickBarContainer = quickRow;
-
-    // Main native WKWebView (allocated only on demand)
-    WKWebViewConfiguration *cfg = [[WKWebViewConfiguration alloc] init];
-    cfg.websiteDataStore = [WKWebsiteDataStore defaultDataStore];
-    WKWebView *wv = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, contentBounds.size.width, contentBounds.size.height - totalTopH)
-                                       configuration:cfg];
-    wv.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    [wv loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:kTmoHelperURL]]];
-    [panel.contentView addSubview:wv];
-
-    self.overlayPanel = panel;
-    self.overlayWebView = wv;
-
-    [self rebuildQuickCommandButtons];
-    [self syncOverlayControls];
-    [panel orderFrontRegardless];
-}
-
-- (void)destroyOverlay {
-    if (self.overlayPanel) {
-        [[NSUserDefaults standardUserDefaults] setObject:NSStringFromRect(self.overlayPanel.frame)
-                                                  forKey:kOverlayFramePrefKey];
-        [self.overlayPanel orderOut:nil];
-    }
-    if (self.overlayWebView) {
-        [self.overlayWebView stopLoading];
-        [self.overlayWebView removeFromSuperview];
-        self.overlayWebView = nil;
-    }
-    self.overlayBarSlider = nil;
-    self.overlayBarAlphaLabel = nil;
-    self.overlayQuickBarContainer = nil;
-    self.overlayPanel = nil;
-    self.overlayClickThrough = NO;
-    [self syncOverlayControls];
-}
-
-- (void)syncOverlayControls {
-    BOOL isOpen = (self.overlayPanel != nil);
-    NSString *pctStr = [NSString stringWithFormat:@"%d%%", (int)llround(self.overlayAlpha * 100.0)];
-
-    self.winOverlayBtn.title = isOpen ? @"오버레이 닫기 (⌥⌘O)" : @"오버레이 열기 (⌥⌘O)";
-    self.overlayToggleMenuItem.title = isOpen ? @"오버레이 닫기 (⌥⌘O)" : @"오버레이 열기 (⌥⌘O)";
-
-    self.winOverlayAlphaSlider.doubleValue = self.overlayAlpha;
-    self.winOverlayAlphaLabel.stringValue = pctStr;
-    if (self.overlayBarSlider) {
-        self.overlayBarSlider.doubleValue = self.overlayAlpha;
-    }
-    if (self.overlayBarAlphaLabel) {
-        self.overlayBarAlphaLabel.stringValue = pctStr;
-    }
-
-    NSControlStateValue ctState = self.overlayClickThrough ? NSControlStateValueOn : NSControlStateValueOff;
-    self.winOverlayClickThroughCheck.state = ctState;
-    self.overlayClickThroughMenuItem.state = ctState;
-    self.overlayClickThroughMenuItem.title = self.overlayClickThrough
-        ? @"오버레이 클릭 투과 (ON · ⌥⌘T로 해제)"
-        : @"오버레이 클릭 투과 (OFF · ⌥⌘T)";
-
-    if (self.overlayPanel) {
-        self.overlayPanel.alphaValue = self.overlayAlpha;
-        self.overlayPanel.ignoresMouseEvents = self.overlayClickThrough;
-        self.overlayPanel.title = self.overlayClickThrough
-            ? @"ordr_helper_mac 오버레이 (클릭 투과 ON · ⌥⌘T로 해제)"
-            : @"ordr_helper_mac 오버레이 · TMO.GG (⌥⌘O 닫기)";
-    }
-}
-
-- (void)toggleOverlay:(id)sender {
-    if (self.overlayPanel) {
-        [self destroyOverlay];
-    } else {
-        [self openOverlay];
-    }
-}
-
-- (void)overlayAlphaChanged:(id)sender {
-    NSSlider *s = (NSSlider *)sender;
-    double v = s.doubleValue;
-    if (v < 0.40) v = 0.40;
-    if (v > 1.00) v = 1.00;
-    self.overlayAlpha = v;
-    [[NSUserDefaults standardUserDefaults] setDouble:v forKey:kOverlayAlphaPrefKey];
-    [self syncOverlayControls];
-}
-
-- (void)toggleOverlayClickThrough:(id)sender {
-    self.overlayClickThrough = !self.overlayClickThrough;
-    [self syncOverlayControls];
-}
-
-- (void)toggleOverlayClickThroughFromWindow:(id)sender {
-    self.overlayClickThrough = (self.winOverlayClickThroughCheck.state == NSControlStateValueOn);
-    [self syncOverlayControls];
-}
-
-- (void)reloadOverlay:(id)sender {
-    if (self.overlayWebView) {
-        [self.overlayWebView reload];
-    }
-}
-
-// MARK: - Native Clear History & Stats Viewer Window
-
-- (void)buildClearsWindowIfNeeded {
-    if (self.clearsWindow) return;
-
-    NSRect frame = NSMakeRect(0, 0, 640, 420);
-    NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable;
-    NSWindow *win = [[NSWindow alloc] initWithContentRect:frame
-                                                styleMask:style
-                                                  backing:NSBackingStoreBuffered
-                                                    defer:NO];
-    win.title = @"ordr_helper_mac · 클리어 기록 & 통계";
-    win.minSize = NSMakeSize(540, 340);
-    win.releasedWhenClosed = NO;
-    win.delegate = self;
-    [win center];
-
-    NSView *root = win.contentView;
-    CGFloat W = frame.size.width;
-    CGFloat H = frame.size.height;
-
-    // Top 3 Stat Cards
-    NSView *statsStrip = [[NSView alloc] initWithFrame:NSMakeRect(16, H - 72, W - 32, 58)];
-    statsStrip.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-
-    CGFloat cardW = floor((W - 32 - 20) / 3.0);
-    NSArray<NSString *> *titles = @[ @"총 클리어", @"최단 클리어 타임", @"평균 클리어 타임" ];
-    NSMutableArray<NSTextField *> *valFields = [NSMutableArray array];
-    for (NSUInteger i = 0; i < 3; i++) {
-        NSView *card = make_card(NSMakeRect((CGFloat)i * (cardW + 10.0), 0, cardW, 56));
-        NSView *inner = ((NSBox *)card).contentView;
-        NSTextField *t = make_label(NSMakeRect(12, 8, cardW - 24, 15),
-                                    titles[i],
-                                    [NSFont systemFontOfSize:11.0 weight:NSFontWeightMedium],
-                                    [NSColor secondaryLabelColor]);
-        NSTextField *v = make_label(NSMakeRect(12, 26, cardW - 24, 22),
-                                    @"-",
-                                    [NSFont systemFontOfSize:16.0 weight:NSFontWeightBold],
-                                    [NSColor labelColor]);
-        [inner addSubview:t];
-        [inner addSubview:v];
-        [statsStrip addSubview:card];
-        [valFields addObject:v];
-    }
-    self.statTotalVal = valFields[0];
-    self.statFastestVal = valFields[1];
-    self.statAvgVal = valFields[2];
-    [root addSubview:statsStrip];
-
-    // TableView inside NSScrollView
-    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(16, 48, W - 32, H - 130)];
-    scroll.hasVerticalScroller = YES;
-    scroll.hasHorizontalScroller = NO;
-    scroll.borderType = NSBezelBorder;
-    scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-
-    NSTableView *tv = [[NSTableView alloc] initWithFrame:scroll.bounds];
-    tv.usesAlternatingRowBackgroundColors = YES;
-    tv.rowHeight = 22.0;
-    tv.allowsMultipleSelection = NO;
-    tv.dataSource = self;
-    tv.delegate = self;
-
-    NSArray<NSDictionary *> *cols = @[
-        @{ @"id": @"date", @"title": @"일시", @"w": @100 },
-        @{ @"id": @"trigger", @"title": @"감지", @"w": @74 },
-        @{ @"id": @"dur", @"title": @"시간", @"w": @58 },
-        @{ @"id": @"units", @"title": @"유닛", @"w": @52 },
-        @{ @"id": @"special", @"title": @"오로성 · 기록지침", @"w": @142 },
-        @{ @"id": @"save", @"title": @"세이브 코드", @"w": @170 },
-    ];
-    for (NSDictionary *c in cols) {
-        NSTableColumn *tc = [[NSTableColumn alloc] initWithIdentifier:c[@"id"]];
-        tc.title = c[@"title"];
-        tc.width = [c[@"w"] doubleValue];
-        tc.minWidth = 44.0;
-        tc.editable = NO;
-        [tv addTableColumn:tc];
-    }
-    scroll.documentView = tv;
-    self.clearsTable = tv;
-    [root addSubview:scroll];
-
-    // Bottom Action Bar
-    NSView *bottomBar = [[NSView alloc] initWithFrame:NSMakeRect(16, 12, W - 32, 26)];
-    bottomBar.autoresizingMask = NSViewWidthSizable | NSViewMaxYMargin;
-
-    NSButton *copyBtn = make_button(NSMakeRect(0, 1, 146, 24),
-                                    @"선택 세이브코드 복사",
-                                    self,
-                                    @selector(copySelectedClear:));
-    copyBtn.controlSize = NSControlSizeSmall;
-    [bottomBar addSubview:copyBtn];
-
-    NSButton *refreshBtn = make_button(NSMakeRect(154, 1, 74, 24),
-                                       @"새로고침",
-                                       self,
-                                       @selector(refreshClearsAction:));
-    refreshBtn.controlSize = NSControlSizeSmall;
-    [bottomBar addSubview:refreshBtn];
-
-    self.clearsFeedbackLabel = make_label(NSMakeRect(236, 4, W - 32 - 366, 17),
-                                          @"",
-                                          [NSFont systemFontOfSize:11.0],
-                                          [NSColor secondaryLabelColor]);
-    self.clearsFeedbackLabel.autoresizingMask = NSViewWidthSizable;
-    [bottomBar addSubview:self.clearsFeedbackLabel];
-
-    NSButton *openJsonBtn = make_button(NSMakeRect(W - 32 - 122, 1, 122, 24),
-                                        @"JSON 파일 열기",
-                                        self,
-                                        @selector(openClearsLog:));
-    openJsonBtn.controlSize = NSControlSizeSmall;
-    openJsonBtn.autoresizingMask = NSViewMinXMargin;
-    [bottomBar addSubview:openJsonBtn];
-
-    [root addSubview:bottomBar];
-    self.clearsWindow = win;
-}
-
-- (void)showClearsWindow:(id)sender {
-    [self buildClearsWindowIfNeeded];
-    [self reloadClearsWindowData];
-    [self.clearsWindow makeKeyAndOrderFront:nil];
-    [NSApp activate];
-}
-
-- (void)refreshClearsAction:(id)sender {
-    [self reloadClearsWindowData];
-    self.clearsFeedbackLabel.stringValue = @"목록을 새로고침했습니다.";
-}
-
-- (void)reloadClearsWindowData {
-    NSString *file = [NSHomeDirectory() stringByAppendingPathComponent:kClearsRelPath];
-    NSData *data = [NSData dataWithContentsOfFile:file];
-    NSArray *parsed = nil;
-    if (data && data.length > 0) {
-        id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-        if ([obj isKindOfClass:[NSArray class]]) {
-            parsed = (NSArray *)obj;
-        }
-    }
-
-    NSMutableArray<NSDictionary *> *rows = [NSMutableArray array];
-    NSInteger fastest = NSIntegerMax;
-    NSInteger durSum = 0;
-    NSInteger durCnt = 0;
-
-    if (parsed) {
-        for (id item in [parsed reverseObjectEnumerator]) {
-            if (![item isKindOfClass:[NSDictionary class]]) continue;
-            NSDictionary *d = (NSDictionary *)item;
-            [rows addObject:d];
-            NSInteger dur = [d[@"duration_sec"] integerValue];
-            if (dur > 0) {
-                if (dur < fastest) fastest = dur;
-                durSum += dur;
-                durCnt += 1;
-            }
-        }
-    }
-
-    self.clearRows = rows;
-    if (self.statTotalVal) {
-        self.statTotalVal.stringValue = [NSString stringWithFormat:@"%lu회", (unsigned long)rows.count];
-        self.statFastestVal.stringValue = (durCnt > 0) ? format_duration_ko(fastest) : @"-";
-        self.statAvgVal.stringValue = (durCnt > 0) ? format_duration_ko(durSum / durCnt) : @"-";
-    }
-    if (self.clearsTable) {
-        [self.clearsTable reloadData];
-    }
-}
-
-- (void)copySelectedClear:(id)sender {
-    NSInteger row = self.clearsTable ? self.clearsTable.selectedRow : -1;
-    if (row < 0 && self.clearRows.count > 0) {
-        row = 0;
-    }
-    if (row < 0 || (NSUInteger)row >= self.clearRows.count) {
-        self.clearsFeedbackLabel.stringValue = @"복사할 클리어 기록이 없습니다.";
-        return;
-    }
-    NSDictionary *d = self.clearRows[(NSUInteger)row];
-    id snipObj = d[@"save_snippet"];
-    NSString *toCopy = nil;
-    if ([snipObj isKindOfClass:[NSString class]] && [(NSString *)snipObj length] > 0) {
-        toCopy = (NSString *)snipObj;
-    } else {
-        NSString *iso = [d[@"cleared_at_iso"] isKindOfClass:[NSString class]] ? d[@"cleared_at_iso"] : @"";
-        NSInteger units = [d[@"owned_unit_total"] integerValue];
-        NSInteger dur = [d[@"duration_sec"] integerValue];
-        toCopy = [NSString stringWithFormat:@"ORDR 클리어 (%@ · %@ · %ld기)", iso, format_duration_ko(dur), (long)units];
-    }
-    NSPasteboard *pb = [NSPasteboard generalPasteboard];
-    [pb clearContents];
-    [pb setString:toCopy forType:NSPasteboardTypeString];
-    self.clearsFeedbackLabel.stringValue = [NSString stringWithFormat:@"✓ 복사됨: %@", toCopy];
-}
-
-- (NSInteger)numberOfRowsInTableView:(NSTableView *)tableView {
-    return (NSInteger)self.clearRows.count;
-}
-
-- (NSView *)tableView:(NSTableView *)tableView viewForTableColumn:(NSTableColumn *)tableColumn row:(NSInteger)row {
-    if (row < 0 || (NSUInteger)row >= self.clearRows.count) return nil;
-    NSDictionary *d = self.clearRows[(NSUInteger)row];
-    NSString *cid = tableColumn.identifier;
-    NSString *text = @"-";
-
-    if ([cid isEqualToString:@"date"]) {
-        double ts = [d[@"cleared_at_unix"] doubleValue];
-        if (ts > 0) {
-            NSDateFormatter *df = [[NSDateFormatter alloc] init];
-            df.dateFormat = @"MM-dd HH:mm";
-            text = [df stringFromDate:[NSDate dateWithTimeIntervalSince1970:ts]];
-        } else if ([d[@"cleared_at_iso"] isKindOfClass:[NSString class]]) {
-            text = d[@"cleared_at_iso"];
-        }
-    } else if ([cid isEqualToString:@"trigger"]) {
-        NSString *tr = [d[@"trigger"] isKindOfClass:[NSString class]] ? d[@"trigger"] : @"";
-        if ([tr isEqualToString:@"memory_victory"]) text = @"승리감지";
-        else if ([tr isEqualToString:@"custom_map_data"]) text = @"세이브감지";
-        else if ([tr isEqualToString:@"memory_victory+custom_map_data"]) text = @"승리+세이브";
-        else text = @"수동저장";
-    } else if ([cid isEqualToString:@"dur"]) {
-        text = format_duration_short([d[@"duration_sec"] integerValue]);
-    } else if ([cid isEqualToString:@"units"]) {
-        text = [NSString stringWithFormat:@"%ld기", (long)[d[@"owned_unit_total"] integerValue]];
-    } else if ([cid isEqualToString:@"special"]) {
-        NSMutableArray<NSString *> *parts = [NSMutableArray array];
-        NSArray *g = [d[@"gorosei"] isKindOfClass:[NSArray class]] ? d[@"gorosei"] : @[];
-        NSArray *rec = [d[@"record_items"] isKindOfClass:[NSArray class]] ? d[@"record_items"] : @[];
-        if (g.count > 0) [parts addObject:[g componentsJoinedByString:@"·"]];
-        if (rec.count > 0) [parts addObject:[NSString stringWithFormat:@"기록 %lu", (unsigned long)rec.count]];
-        text = parts.count > 0 ? [parts componentsJoinedByString:@" / "] : @"-";
-    } else if ([cid isEqualToString:@"save"]) {
-        id sn = d[@"save_snippet"];
-        if ([sn isKindOfClass:[NSString class]] && [(NSString *)sn length] > 0) {
-            text = (NSString *)sn;
-        }
-    }
-
-    NSTextField *cell = [tableView makeViewWithIdentifier:cid owner:self];
-    if (!cell) {
-        cell = make_label(NSMakeRect(0, 0, tableColumn.width, 20),
-                          text,
-                          [NSFont systemFontOfSize:11.5],
-                          [NSColor labelColor]);
-        cell.identifier = cid;
-    } else {
-        cell.stringValue = text;
-    }
-    return cell;
-}
-
 // MARK: - Window & Settings Actions
 
 - (void)showWindow:(id)sender {
@@ -1325,9 +707,13 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
     NSControlStateValue st = enabled ? NSControlStateValueOn : NSControlStateValueOff;
     self.loginItem.state = st;
     self.winLoginCheck.state = st;
-    self.loginItem.title = enabled
-        ? @"Mac 로그인 시 자동 실행 (ON)"
-        : @"Mac 로그인 시 자동 실행 (OFF)";
+    if (enabled && login_item_requires_approval()) {
+        self.loginItem.title = @"Mac 로그인 시 자동 실행 (시스템 설정에서 승인 필요)";
+    } else {
+        self.loginItem.title = enabled
+            ? @"Mac 로그인 시 자동 실행 (ON)"
+            : @"Mac 로그인 시 자동 실행 (OFF)";
+    }
 }
 
 - (void)setAutoChatEnabled:(BOOL)next {
@@ -1350,8 +736,8 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
 }
 
 - (void)setLoginItemEnabledUI:(BOOL)next {
-    BOOL ok = set_login_item_enabled(next);
-    [self applyLoginItemState:ok ? next : is_login_item_installed()];
+    set_login_item_enabled(next, YES);
+    [self applyLoginItemState:is_login_item_installed()];
 }
 
 - (void)toggleLoginItem:(id)sender {
@@ -1377,17 +763,6 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
 - (void)openTmoHelper:(id)sender {
     NSURL *url = [NSURL URLWithString:kTmoHelperURL];
     [[NSWorkspace sharedWorkspace] openURL:url];
-}
-
-- (void)openClearsLog:(id)sender {
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:kClearsRelDir];
-    NSString *file = [NSHomeDirectory() stringByAppendingPathComponent:kClearsRelPath];
-    [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
-    if (![fm fileExistsAtPath:file]) {
-        [@"[]\n" writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
-    }
-    [[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:@[ [NSURL fileURLWithPath:file] ]];
 }
 
 - (void)triggerOpenRules:(id)sender {
@@ -1511,94 +886,4 @@ void menubar_update(int32_t conn_state,
         BOOL enabled = (g_controller.autoChatItem.state == NSControlStateValueOn);
         [g_controller applyAutoChatState:enabled notifyRust:NO];
     });
-}
-
-static void wait_and_type_in_wc3(NSRunningApplication *wc3, NSString *cmd, int remainingAttempts) {
-    if (!wc3 || wc3.terminated) {
-        if (g_controller) {
-            [g_controller setPostchatText:
-                [NSString stringWithFormat:@"최근 ⚒: %@ (워3 종료됨 → 클립보드 복사됨)", cmd]];
-        }
-        return;
-    }
-    if (wc3.active) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(45 * NSEC_PER_MSEC)),
-                       dispatch_get_main_queue(), ^{
-            if (!wc3.active) return;
-            send_key_event(kKeyReturn, 0);
-        });
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(120 * NSEC_PER_MSEC)),
-                       dispatch_get_main_queue(), ^{
-            if (!wc3.active) return;
-            send_key_event(kKeyAnsiV, kCGEventFlagMaskControl);
-        });
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(195 * NSEC_PER_MSEC)),
-                       dispatch_get_main_queue(), ^{
-            if (!wc3.active) return;
-            send_key_event(kKeyReturn, 0);
-            if (g_controller) {
-                [g_controller setPostchatText:
-                    [NSString stringWithFormat:@"최근 ⚒: %@ (워3 자동 입력됨)", cmd]];
-            }
-        });
-        return;
-    }
-    if (remainingAttempts <= 0) {
-        if (g_controller) {
-            [g_controller setPostchatText:
-                [NSString stringWithFormat:@"최근 ⚒: %@ (워3 포커스 실패 → 클립보드 복사됨)", cmd]];
-        }
-        return;
-    }
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(40 * NSEC_PER_MSEC)),
-                   dispatch_get_main_queue(), ^{
-        wait_and_type_in_wc3(wc3, cmd, remainingAttempts - 1);
-    });
-}
-
-int32_t menubar_post_chat(int32_t wc3_pid, const char *utf8_cmd, int32_t want_auto_type) {
-    if (!utf8_cmd) return 0;
-    @autoreleasepool {
-        NSString *cmd = [NSString stringWithUTF8String:utf8_cmd];
-        if (!cmd || cmd.length == 0) return 0;
-
-        NSPasteboard *pb = [NSPasteboard generalPasteboard];
-        [pb clearContents];
-        [pb setString:cmd forType:NSPasteboardTypeString];
-
-        BOOL trusted = AXIsProcessTrusted();
-        BOOL hasUI = (g_controller != nil);
-        BOOL willType = hasUI && (want_auto_type != 0) && (wc3_pid > 0) && trusted;
-
-        if (hasUI) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                if (g_controller) {
-                    if (willType) {
-                        [g_controller setPostchatText:
-                            [NSString stringWithFormat:@"최근 ⚒: %@ (워3 전환 중…)", cmd]];
-                    } else if (want_auto_type != 0 && !trusted) {
-                        [g_controller setPostchatText:
-                            [NSString stringWithFormat:@"최근 ⚒: %@ (권한 없음 → 클립보드 복사됨)", cmd]];
-                    } else {
-                        [g_controller setPostchatText:
-                            [NSString stringWithFormat:@"최근 ⚒: %@ (클립보드 복사됨)", cmd]];
-                    }
-                }
-
-                if (willType) {
-                    NSRunningApplication *wc3 =
-                        [NSRunningApplication runningApplicationWithProcessIdentifier:(pid_t)wc3_pid];
-                    if (wc3 && !wc3.terminated) {
-                        [wc3 activateWithOptions:NSApplicationActivateAllWindows];
-                        wait_and_type_in_wc3(wc3, cmd, 16);
-                    } else if (g_controller) {
-                        [g_controller setPostchatText:
-                            [NSString stringWithFormat:@"최근 ⚒: %@ (워3 미실행 → 클립보드 복사됨)", cmd]];
-                    }
-                }
-            });
-        }
-
-        return willType ? 2 : 1;
-    }
 }

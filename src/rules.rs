@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
-use crate::json::{escape_json, parse_json, JsonVal};
+use crate::json::{escape_json, parse_json_report, JsonVal};
 
 /// Dynamic ORDR addon rules (gorosei, tracked abilities, inventory items, record-book items,
 /// evolution ability, banned vertex color). Built-in defaults match AddOn.ORD.lua, and any user
@@ -18,6 +18,9 @@ pub struct AddonRules {
     pub evolution_ability_code: String,
     pub banned_vertex_rgb: u32,
     pub loaded_from_file: bool,
+    /// Number of entries in `addon_rules.json` that were skipped because they were malformed
+    /// (wrong key length, wrong value type, ...). Shown in the status line so edits never fail silently.
+    pub ignored_entries: usize,
 }
 
 impl Default for AddonRules {
@@ -68,6 +71,7 @@ impl Default for AddonRules {
             evolution_ability_code: "2enA".into(),
             banned_vertex_rgb: 0x0026_2626,
             loaded_from_file: false,
+            ignored_entries: 0,
         }
     }
 }
@@ -127,79 +131,104 @@ impl AddonRules {
     }
 
     pub fn from_json(input: &str) -> Result<Self, String> {
-        let Some(JsonVal::Obj(root)) = parse_json(input) else {
-            return Err("addon_rules.json 최상위가 JSON 객체가 아닙니다".into());
+        let root = match parse_json_report(input)? {
+            JsonVal::Obj(root) => root,
+            _ => return Err("최상위가 JSON 객체({ ... })가 아닙니다".into()),
         };
         let mut rules = Self::default();
+        let mut ignored = 0usize;
 
-        if let Some(JsonVal::Obj(map)) = root.get("gorosei") {
-            let mut next = BTreeMap::new();
-            for (k, v) in map {
-                if let JsonVal::Str(label) = v {
-                    if k.len() == 4 {
-                        next.insert(k.clone(), label.clone());
-                    }
-                }
-            }
-            if !next.is_empty() {
-                rules.gorosei = next;
-            }
-        }
-
-        if let Some(JsonVal::Obj(map)) = root.get("tracked_abilities") {
-            let mut next = BTreeMap::new();
-            for (k, v) in map {
-                if k.len() != 4 {
-                    continue;
-                }
-                match v {
-                    JsonVal::Arr(arr) if arr.len() >= 2 => {
-                        if let (JsonVal::Str(code), JsonVal::Str(label)) = (&arr[0], &arr[1]) {
-                            next.insert(k.clone(), (code.clone(), label.clone()));
+        if let Some(val) = root.get("gorosei") {
+            if let JsonVal::Obj(map) = val {
+                let mut next = BTreeMap::new();
+                for (k, v) in map {
+                    match v {
+                        JsonVal::Str(label) if k.len() == 4 => {
+                            next.insert(k.clone(), label.clone());
                         }
+                        _ => ignored += 1,
                     }
-                    JsonVal::Str(code) => {
-                        next.insert(k.clone(), (code.clone(), code.clone()));
-                    }
-                    _ => {}
                 }
-            }
-            if !next.is_empty() {
-                rules.tracked_abilities = next;
+                if !next.is_empty() {
+                    rules.gorosei = next;
+                }
+            } else {
+                ignored += 1;
             }
         }
 
-        if let Some(JsonVal::Obj(map)) = root.get("inventory_items") {
-            let mut next = BTreeMap::new();
-            for (k, v) in map {
-                if let JsonVal::Str(resp) = v {
-                    if k.len() == 4 && !resp.is_empty() {
-                        next.insert(k.clone(), resp.clone());
+        if let Some(val) = root.get("tracked_abilities") {
+            if let JsonVal::Obj(map) = val {
+                let mut next = BTreeMap::new();
+                for (k, v) in map {
+                    if k.len() != 4 {
+                        ignored += 1;
+                        continue;
+                    }
+                    match v {
+                        JsonVal::Arr(arr) if arr.len() >= 2 => {
+                            if let (JsonVal::Str(code), JsonVal::Str(label)) = (&arr[0], &arr[1]) {
+                                next.insert(k.clone(), (code.clone(), label.clone()));
+                            } else {
+                                ignored += 1;
+                            }
+                        }
+                        JsonVal::Str(code) => {
+                            next.insert(k.clone(), (code.clone(), code.clone()));
+                        }
+                        _ => ignored += 1,
                     }
                 }
-            }
-            if !next.is_empty() {
-                rules.inventory_items = next;
+                if !next.is_empty() {
+                    rules.tracked_abilities = next;
+                }
+            } else {
+                ignored += 1;
             }
         }
 
-        if let Some(JsonVal::Arr(arr)) = root.get("record_items") {
-            let mut next = BTreeSet::new();
-            for item in arr {
-                if let JsonVal::Str(s) = item {
-                    if s.len() == 4 {
-                        next.insert(s.clone());
+        if let Some(val) = root.get("inventory_items") {
+            if let JsonVal::Obj(map) = val {
+                let mut next = BTreeMap::new();
+                for (k, v) in map {
+                    match v {
+                        JsonVal::Str(resp) if k.len() == 4 && !resp.is_empty() => {
+                            next.insert(k.clone(), resp.clone());
+                        }
+                        _ => ignored += 1,
                     }
                 }
-            }
-            if !next.is_empty() {
-                rules.record_items = next;
+                if !next.is_empty() {
+                    rules.inventory_items = next;
+                }
+            } else {
+                ignored += 1;
             }
         }
 
-        if let Some(JsonVal::Str(evo)) = root.get("evolution_ability_code") {
-            if evo.len() == 4 {
-                rules.evolution_ability_code = evo.clone();
+        if let Some(val) = root.get("record_items") {
+            if let JsonVal::Arr(arr) = val {
+                let mut next = BTreeSet::new();
+                for item in arr {
+                    match item {
+                        JsonVal::Str(s) if s.len() == 4 => {
+                            next.insert(s.clone());
+                        }
+                        _ => ignored += 1,
+                    }
+                }
+                if !next.is_empty() {
+                    rules.record_items = next;
+                }
+            } else {
+                ignored += 1;
+            }
+        }
+
+        if let Some(val) = root.get("evolution_ability_code") {
+            match val {
+                JsonVal::Str(evo) if evo.len() == 4 => rules.evolution_ability_code = evo.clone(),
+                _ => ignored += 1,
             }
         }
 
@@ -208,21 +237,27 @@ impl AddonRules {
                 JsonVal::Num(n) if *n >= 0 => {
                     rules.banned_vertex_rgb = (*n as u32) & 0x00ff_ffff;
                 }
+                JsonVal::Float(f) if *f >= 0.0 && f.fract() == 0.0 && *f <= u32::MAX as f64 => {
+                    rules.banned_vertex_rgb = (*f as u32) & 0x00ff_ffff;
+                }
                 JsonVal::Str(s) => {
-                    let clean = s
-                        .trim()
-                        .trim_start_matches("0x")
-                        .trim_start_matches("0X")
-                        .trim_start_matches('#');
-                    if let Ok(parsed) = u32::from_str_radix(clean, 16) {
-                        rules.banned_vertex_rgb = parsed & 0x00ff_ffff;
+                    let t = s.trim();
+                    let clean = t
+                        .strip_prefix("0x")
+                        .or_else(|| t.strip_prefix("0X"))
+                        .or_else(|| t.strip_prefix('#'))
+                        .unwrap_or(t);
+                    match u32::from_str_radix(clean, 16) {
+                        Ok(parsed) => rules.banned_vertex_rgb = parsed & 0x00ff_ffff,
+                        Err(_) => ignored += 1,
                     }
                 }
-                _ => {}
+                _ => ignored += 1,
             }
         }
 
         rules.loaded_from_file = true;
+        rules.ignored_entries = ignored;
         Ok(rules)
     }
 }
@@ -252,6 +287,7 @@ pub struct RuleLoader {
     current: AddonRules,
     last_mtime: Option<(u64, u128)>,
     last_check: Option<Instant>,
+    last_error: Option<String>,
 }
 
 impl RuleLoader {
@@ -265,6 +301,7 @@ impl RuleLoader {
             current: AddonRules::default(),
             last_mtime: None,
             last_check: None,
+            last_error: None,
         };
         loader.reload_now();
         loader
@@ -272,6 +309,12 @@ impl RuleLoader {
 
     pub fn rules(&self) -> &AddonRules {
         &self.current
+    }
+
+    /// Error from the most recent attempt to load `addon_rules.json`, if it failed.
+    /// While this is set, the previously loaded (or built-in) rules stay in effect.
+    pub fn last_error(&self) -> Option<&str> {
+        self.last_error.as_deref()
     }
 
     /// Checks file mtime at most once every 2 seconds and hot-reloads if modified.
@@ -296,12 +339,13 @@ impl RuleLoader {
         let meta = match fs::metadata(&self.path) {
             Ok(m) if m.is_file() => m,
             _ => {
+                let had_error = self.last_error.take().is_some();
                 if self.last_mtime.is_some() {
                     self.last_mtime = None;
                     self.current = AddonRules::default();
                     return true;
                 }
-                return false;
+                return had_error;
             }
         };
         let mtime = meta
@@ -314,13 +358,118 @@ impl RuleLoader {
         if self.last_mtime == Some(stamp) {
             return false;
         }
+        // Remember the stamp even on failure: a broken file is not re-parsed every 2 seconds,
+        // only after the user saves it again.
         self.last_mtime = Some(stamp);
-        if let Ok(text) = fs::read_to_string(&self.path) {
-            if let Ok(parsed) = AddonRules::from_json(&text) {
-                self.current = parsed;
+        let text = match fs::read_to_string(&self.path) {
+            Ok(t) => t,
+            Err(e) => {
+                self.last_error = Some(format!("읽기 실패: {}", e));
                 return true;
             }
+        };
+        match AddonRules::from_json(&text) {
+            Ok(parsed) => {
+                self.current = parsed;
+                self.last_error = None;
+                true
+            }
+            Err(e) => {
+                self.last_error = Some(e);
+                true
+            }
         }
-        false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::SystemTime;
+
+    fn temp_rules_path(tag: &str) -> (PathBuf, PathBuf) {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ordr_rules_{}_{}", tag, nonce));
+        let path = root.join("addon_rules.json");
+        (root, path)
+    }
+
+    #[test]
+    fn addon_rules_json_override_and_hot_reload() {
+        let (root, path) = temp_rules_path("reload");
+
+        // Starts with defaults when file does not exist
+        let mut loader = RuleLoader::new(path.clone());
+        assert!(!loader.rules().loaded_from_file);
+        assert_eq!(loader.rules().record_items.len(), 22);
+        assert_eq!(loader.rules().gorosei.len(), 3);
+
+        // Create default template and verify lossless round-trip
+        ensure_rules_template(&path).expect("template write failed");
+        assert!(loader.reload_now());
+        assert!(loader.rules().loaded_from_file);
+        assert_eq!(loader.rules().record_items.len(), 22);
+        assert_eq!(loader.rules().banned_vertex_rgb, 0x0026_2626);
+        assert_eq!(loader.rules().ignored_entries, 0);
+        assert!(loader.last_error().is_none());
+
+        // User edits addon_rules.json to add AI22, new gorosei, and new ability -> hot reloads!
+        let mut custom = AddonRules::default();
+        custom.record_items.insert("AI22".into());
+        custom.gorosei.insert("990o".into(), "신규오로성".into());
+        custom
+            .tracked_abilities
+            .insert("ZZ0A".into(), ("A0ZZ".into(), "신규어빌".into()));
+        fs::write(&path, custom.to_pretty_json()).unwrap();
+        assert!(loader.reload_now());
+        assert!(loader.rules().record_items.contains("AI22"));
+        assert_eq!(loader.rules().gorosei.get("990o").map(|s| s.as_str()), Some("신규오로성"));
+        assert_eq!(
+            loader.rules().tracked_abilities.get("ZZ0A"),
+            Some(&("A0ZZ".to_string(), "신규어빌".to_string()))
+        );
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn broken_rules_file_reports_error_and_keeps_previous_rules() {
+        let (root, path) = temp_rules_path("broken");
+        fs::create_dir_all(&root).unwrap();
+        let mut custom = AddonRules::default();
+        custom.record_items.insert("AI22".into());
+        fs::write(&path, custom.to_pretty_json()).unwrap();
+        let mut loader = RuleLoader::new(path.clone());
+        assert!(loader.rules().record_items.contains("AI22"));
+
+        // Trailing comma -> syntax error with a location, previous rules stay active.
+        fs::write(&path, "{\n  \"record_items\": [\"AI00\",]\n}\n").unwrap();
+        assert!(loader.reload_now());
+        let err = loader.last_error().expect("error expected").to_string();
+        assert!(err.contains("2행"), "{}", err);
+        assert!(loader.rules().record_items.contains("AI22"));
+
+        // Fixing the file clears the error.
+        fs::write(&path, "{ \"banned_vertex_rgb\": 2500134.0 }").unwrap();
+        assert!(loader.reload_now());
+        assert!(loader.last_error().is_none());
+        assert_eq!(loader.rules().banned_vertex_rgb, 2_500_134);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn malformed_entries_are_counted() {
+        let rules = AddonRules::from_json(
+            r#"{"gorosei": {"E20o": "워큐리", "TOOLONG": "x"}, "record_items": ["AI00", 5], "evolution_ability_code": 3}"#,
+        )
+        .unwrap();
+        assert_eq!(rules.ignored_entries, 3);
+        assert_eq!(rules.gorosei.len(), 1);
+        assert_eq!(rules.record_items.len(), 1);
+        assert_eq!(rules.evolution_ability_code, "2enA");
     }
 }

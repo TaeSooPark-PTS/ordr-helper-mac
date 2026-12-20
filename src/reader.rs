@@ -8,6 +8,7 @@ use crate::scanner::{scan_warcraft_binary, ResolvedOffsets};
 
 extern "C" {
     pub fn wc3_find_process(out_path: *mut c_char, out_path_cap: usize) -> i32;
+    pub fn wc3_check_pid(pid: i32, out_path: *mut c_char, out_path_cap: usize) -> i32;
     pub fn wc3_attach(pid: i32, out_task: *mut u32, out_base: *mut u64) -> i32;
     pub fn wc3_detach(task: u32);
     pub fn wc3_read_bytes(task: u32, addr: u64, buf: *mut u8, len: usize) -> i32;
@@ -34,6 +35,9 @@ pub struct Snapshot {
     pub latency_ms: u32,
     pub play_count: u64,
     pub overlay_session: String,
+    /// `true` when this app observed the current match from its start (it saw WC3 outside a
+    /// game first). `false` when the app attached mid-game, so any measured duration is partial.
+    pub session_from_start: bool,
     pub status_short: String,
     pub status_detail: String,
     pub offset_summary: String,
@@ -60,6 +64,7 @@ impl Default for Snapshot {
             latency_ms: 0,
             play_count: 0,
             overlay_session: new_session_id(0),
+            session_from_start: false,
             status_short: "대기".into(),
             status_detail: "Warcraft III 대기 중 (실행 시 자동 연동)".into(),
             offset_summary: "미스캔 (WC3 실행 시 자동 동적 스캔)".into(),
@@ -132,6 +137,27 @@ pub struct WC3Reader {
     overlay_session: String,
     chunk_buf: Vec<u8>,
     rule_loader: RuleLoader,
+    /// PID of the last WC3 process found, checked first so we don't walk every process each tick.
+    last_seen_pid: i32,
+    /// (len, mtime) of the binary that `offsets` was scanned from; a change triggers a rescan.
+    binary_stamp: Option<(u64, u128)>,
+    /// Last failed scan (path, binary stamp, error): not retried until the binary changes
+    /// or the user asks for a rescan.
+    failed_scan: Option<(String, Option<(u64, u128)>, String)>,
+    /// Whether WC3 was seen outside a match since attaching (see `Snapshot::session_from_start`).
+    saw_pre_game: bool,
+    session_from_start: bool,
+}
+
+fn file_stamp(path: &str) -> Option<(u64, u128)> {
+    let meta = std::fs::metadata(path).ok()?;
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    Some((meta.len(), mtime))
 }
 
 impl Drop for WC3Reader {
@@ -154,11 +180,18 @@ impl WC3Reader {
             overlay_session: new_session_id(0),
             chunk_buf: Vec::new(),
             rule_loader: RuleLoader::new_default(),
+            last_seen_pid: 0,
+            binary_stamp: None,
+            failed_scan: None,
+            saw_pre_game: false,
+            session_from_start: false,
         }
     }
 
     pub fn force_rescan(&mut self) {
         self.offsets = None;
+        self.binary_stamp = None;
+        self.failed_scan = None;
         self.fingerprint_ok = false;
         self.rule_loader.reload_now();
         self.detach();
@@ -170,7 +203,7 @@ impl WC3Reader {
 
     pub fn rules_summary(&self) -> String {
         let r = self.rule_loader.rules();
-        if r.loaded_from_file {
+        let mut out = if r.loaded_from_file {
             format!(
                 "커스텀 규칙(addon_rules.json · 기록지침 {} · 오로성 {} · 어빌 {})",
                 r.record_items.len(),
@@ -184,7 +217,18 @@ impl WC3Reader {
                 r.gorosei.len(),
                 r.tracked_abilities.len()
             )
+        };
+        if r.loaded_from_file && r.ignored_entries > 0 {
+            out.push_str(&format!(" · 잘못된 항목 {}개 무시", r.ignored_entries));
         }
+        out
+    }
+
+    /// Human-readable `addon_rules.json` load error, if the latest edit could not be applied.
+    pub fn rules_error(&self) -> Option<String> {
+        self.rule_loader
+            .last_error()
+            .map(|e| format!("⚠ addon_rules.json 오류: {} (이전 규칙 유지)", e))
     }
 
     pub fn detach(&mut self) {
@@ -196,6 +240,7 @@ impl WC3Reader {
         self.base_addr = 0;
         self.fingerprint_ok = false;
         self.was_in_game = false;
+        self.saw_pre_game = false;
     }
 
     fn read_exact(&self, addr: u64, buf: &mut [u8]) -> bool {
@@ -360,7 +405,14 @@ impl WC3Reader {
         self.rule_loader.poll_hot_reload();
         let t0 = Instant::now();
         let mut path_buf = [0 as c_char; 4096];
-        let pid = unsafe { wc3_find_process(path_buf.as_mut_ptr(), path_buf.len()) };
+        let mut pid = 0;
+        if self.last_seen_pid > 0 {
+            pid = unsafe { wc3_check_pid(self.last_seen_pid, path_buf.as_mut_ptr(), path_buf.len()) };
+        }
+        if pid <= 0 {
+            pid = unsafe { wc3_find_process(path_buf.as_mut_ptr(), path_buf.len()) };
+        }
+        self.last_seen_pid = pid.max(0);
 
         if pid <= 0 {
             if self.pid != 0 {
@@ -382,15 +434,42 @@ impl WC3Reader {
             .to_string_lossy()
             .into_owned();
 
-        // Dynamically scan binary on disk once per executable path (or after rescan)
+        // A newly started WC3 process may be a patched binary at the same path: rescan if the
+        // file on disk changed since the offsets were resolved.
+        if self.pid != pid && self.offsets.is_some() && self.binary_path == exec_path {
+            if file_stamp(&exec_path) != self.binary_stamp {
+                self.offsets = None;
+            }
+        }
+
+        // Dynamically scan binary on disk once per executable path (or after rescan).
+        // A failed scan is remembered and only retried once the binary changes or the user
+        // requests a rescan, instead of re-reading the whole binary every poll tick.
         if self.offsets.is_none() || self.binary_path != exec_path {
+            let stamp = file_stamp(&exec_path);
+            if let Some((failed_path, failed_stamp, err)) = &self.failed_scan {
+                if *failed_path == exec_path && *failed_stamp == stamp {
+                    return Snapshot {
+                        pid,
+                        play_count: self.play_count,
+                        overlay_session: self.overlay_session.clone(),
+                        status_short: "오프셋 오류".into(),
+                        status_detail: format!("동적 오프셋 스캔 실패: {} · 메뉴에서 '오프셋 재스캔'", err),
+                        offset_summary: err.clone(),
+                        ..Snapshot::default()
+                    };
+                }
+            }
             match scan_warcraft_binary(&exec_path) {
                 Ok(resolved) => {
                     self.binary_path = exec_path.clone();
+                    self.binary_stamp = stamp;
                     self.offsets = Some(resolved);
+                    self.failed_scan = None;
                     self.fingerprint_ok = false;
                 }
                 Err(err) => {
+                    self.failed_scan = Some((exec_path.clone(), stamp, err.clone()));
                     return Snapshot {
                         pid,
                         play_count: self.play_count,
@@ -456,6 +535,7 @@ impl WC3Reader {
         let game_ptr = offsets.game_war3_decrypt.eval(enc_game);
         if !(0x10000..=0x7fff_ffff_ffff).contains(&game_ptr) {
             self.was_in_game = false;
+            self.saw_pre_game = true;
             return Snapshot {
                 attached: true,
                 in_game: false,
@@ -474,6 +554,7 @@ impl WC3Reader {
             self.was_in_game = true;
             self.play_count += 1;
             self.overlay_session = new_session_id(self.play_count);
+            self.session_from_start = self.saw_pre_game;
         }
 
         let local_player_id = self
@@ -794,6 +875,7 @@ impl WC3Reader {
             latency_ms,
             play_count: self.play_count,
             overlay_session: self.overlay_session.clone(),
+            session_from_start: self.session_from_start,
             status_short: format!("P{} {}기", local_player_id + 1, owned_unit_total),
             status_detail: format!(
                 "실시간 연동 중 · P{} · {}기 ({}ms · 전체 {}스캔)",
@@ -834,4 +916,31 @@ fn le_u64(b: &[u8], off: usize) -> u64 {
         b[off + 6],
         b[off + 7],
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ordr_techtree_ai_rule() {
+        let empty = HashMap::new();
+        let mut out = BTreeSet::new();
+        evaluate_ordr_techtree_items(&empty, &mut out);
+        assert!(out.is_empty());
+
+        let mut ordr = HashMap::new();
+        for i in 0..=21 {
+            if i == 7 {
+                continue;
+            }
+            ordr.insert(format!("AI{:02}", i), i == 4);
+        }
+        evaluate_ordr_techtree_items(&ordr, &mut out);
+        assert!(out.contains("AI04"));
+        assert!(out.contains("AI07"));
+        assert!(!out.contains("AI00"));
+        assert!(!out.contains("AI21"));
+        assert_eq!(out.len(), 2);
+    }
 }

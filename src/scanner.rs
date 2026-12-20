@@ -1509,3 +1509,58 @@ fn find_subslice(hay: &[u8], needle: &[u8]) -> Option<usize> {
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Runs only on a Mac with Warcraft III installed at the default path; skipped elsewhere (CI).
+    #[test]
+    fn dynamic_scanner_against_installed_wc3() {
+        let wc3 = "/Applications/Warcraft III/_retail_/x86_64/Warcraft III.app/Contents/MacOS/Warcraft III";
+        if !std::path::Path::new(wc3).exists() {
+            return;
+        }
+        let off = scan_warcraft_binary(wc3).expect("dynamic scanner failed on installed WC3");
+        println!("Dynamic scan completed in {}ms: {}", off.scan_ms, off.summary());
+
+        assert_eq!(off.rva_fp_get_unit_type_id, 0x1e95241);
+        assert_eq!(off.rva_fp_cunit_rtti, 0x1c33b90);
+        assert_eq!(off.rva_cunit_vtable, 0x2238818);
+        assert_eq!(off.rva_object_table_ptr, 0x22c68a0);
+        assert_eq!(off.rva_game_war3_ptr, 0x22c8750);
+        assert_eq!(off.rva_unit_pool_ptr, 0x22c9cc8);
+        assert_eq!(off.expected_unit_size, 0x950);
+        assert_eq!(off.game_local_player_offset, 0x2654);
+        assert_eq!(off.game_player_count_offset, 0x26c0);
+        assert_eq!(off.game_player_array_offset, 0x26c8);
+        assert_eq!(off.game_start_loc_table_offset, 0x27b0);
+        assert_eq!(off.player_start_loc_idx_offset, 0x4e8);
+        assert_eq!(off.player_slot_state_offset, 0x4f0);
+        assert_eq!(off.player_game_result_ref_offset, 0x180);
+        assert_eq!(off.sync_int_id1_offset, 0x0c);
+        assert_eq!(off.sync_int_value_offset, 0xd0);
+        assert_eq!(off.player_techtree_offset, 0x638);
+        assert_eq!(off.techtree_abil_buckets_offset, 0x80);
+        assert_eq!(off.techtree_abil_mask_offset, 0x90);
+        assert_eq!(off.techtree_node_key_offset, 0x28);
+        assert_eq!(off.techtree_node_flag_offset, 0x2c);
+        assert_eq!(off.unit_type_id_offset, 0x70);
+        assert_eq!(off.unit_owner_offset, 0x1c4);
+        assert_eq!(off.unit_hidden_offset, 0x38);
+        assert_eq!(off.unit_hidden_mask, 0x01);
+        assert_eq!(off.unit_dead_offset, 0x1c9);
+        assert_eq!(off.unit_dead_mask, 0x01);
+        assert_eq!(off.unit_illusion_offset, 0x1cb);
+        assert_eq!(off.unit_illusion_mask, 0x40);
+        assert_eq!(off.unit_pos_ref_offset, 0x498);
+        assert_eq!(off.unit_ability_head_offset, 0x6f0);
+        assert_eq!(off.unit_inventory_ptr_offset, 0x758);
+        assert_eq!(off.unit_vertex_color_offset, 0x914);
+        assert_eq!(off.inv_slot_count_offset, 0xd0);
+        assert_eq!(off.inv_slots_array_offset, 0xd8);
+
+        assert_eq!(off.game_war3_decrypt.eval(0xf59488586529eb6b), 0);
+        assert!(!off.unit_pool_decrypt.ops.is_empty());
+    }
+}

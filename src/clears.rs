@@ -10,6 +10,17 @@ use crate::reader::Snapshot;
 pub const PLAYER_GAME_RESULT_VICTORY: i32 = 0;
 pub const PLAYER_GAME_RESULT_NEUTRAL: i32 = 3;
 
+/// A save written this long (or less) before the victory transition is treated as the clear save.
+const PRE_VICTORY_SAVE_WINDOW: Duration = Duration::from_secs(60);
+/// After a match ends, keep watching `CustomMapData` this long for a late save flush.
+const POST_GAME_WINDOW: Duration = Duration::from_secs(15);
+/// Minimum interval between `CustomMapData` directory scans.
+const FS_SCAN_INTERVAL: Duration = Duration::from_millis(1200);
+/// When `clears.json` holds more than this many records, the oldest are moved to the archive.
+const DEFAULT_MAX_ACTIVE_RECORDS: usize = 500;
+/// Number of records kept in `clears.json` after archiving.
+const DEFAULT_KEEP_ACTIVE_RECORDS: usize = 400;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClearRecord {
     pub session_id: String,
@@ -18,6 +29,8 @@ pub struct ClearRecord {
     pub trigger: String,
     pub player_id: i32,
     pub duration_sec: u64,
+    /// `true` if the app attached mid-match, so `duration_sec` only covers part of the game.
+    pub duration_partial: bool,
     pub owned_unit_total: u32,
     pub units: BTreeMap<String, u32>,
     pub record_items: Vec<String>,
@@ -35,19 +48,44 @@ pub struct ClearEvent {
     pub summary_line: String,
 }
 
+/// A `CustomMapData` file change seen during the match but before any victory was detected.
+/// It is NOT a clear by itself (e.g. the player typed `-save` mid-game); it is only attached to
+/// the record if a victory follows shortly after.
+#[derive(Debug, Clone)]
+struct PendingSave {
+    rel_path: String,
+    snippet: Option<String>,
+    seen_at: Instant,
+}
+
+struct ChangedSave {
+    rel_path: String,
+    snippet: Option<String>,
+    mtime_nanos: u128,
+}
+
 pub struct ClearTracker {
     clears_path: PathBuf,
+    archive_path: PathBuf,
     custom_map_data_dir: PathBuf,
     records: Vec<ClearRecord>,
+    archived_count: usize,
+    max_active_records: usize,
+    keep_active_records: usize,
 
     active_session: String,
     match_started_at: Option<Instant>,
+    session_from_start: bool,
+    session_is_ordr: bool,
     prev_game_result: i32,
     recorded_victory: bool,
     recorded_custom_data: bool,
+    pending_save: Option<PendingSave>,
     last_in_game_snap: Option<Snapshot>,
     rich_in_game_snap: Option<Snapshot>,
     post_game_deadline: Option<Instant>,
+    /// Wall-clock time (ns) of the last in-game snapshot: the match ended after this instant.
+    last_in_game_nanos: u128,
     baseline_files: HashMap<PathBuf, (u64, u128)>,
     last_fs_scan: Option<Instant>,
 }
@@ -64,19 +102,29 @@ impl ClearTracker {
 
     pub fn new(clears_path: PathBuf, custom_map_data_dir: PathBuf) -> Self {
         let records = load_records(&clears_path);
+        let archive_path = archive_path_for(&clears_path);
+        let archived_count = load_records(&archive_path).len();
         let baseline_files = snapshot_dir_files(&custom_map_data_dir, 3);
         Self {
             clears_path,
+            archive_path,
             custom_map_data_dir,
             records,
+            archived_count,
+            max_active_records: DEFAULT_MAX_ACTIVE_RECORDS,
+            keep_active_records: DEFAULT_KEEP_ACTIVE_RECORDS,
             active_session: String::new(),
             match_started_at: None,
+            session_from_start: false,
+            session_is_ordr: false,
             prev_game_result: -1,
             recorded_victory: false,
             recorded_custom_data: false,
+            pending_save: None,
             last_in_game_snap: None,
             rich_in_game_snap: None,
             post_game_deadline: None,
+            last_in_game_nanos: 0,
             baseline_files,
             last_fs_scan: None,
         }
@@ -86,9 +134,9 @@ impl ClearTracker {
         &self.clears_path
     }
 
-    #[allow(dead_code)]
+    /// Total clears, including records moved to the archive file.
     pub fn total_count(&self) -> usize {
-        self.records.len()
+        self.records.len() + self.archived_count
     }
 
     pub fn latest_summary(&self) -> String {
@@ -106,36 +154,52 @@ impl ClearTracker {
                 .replace('T', " ");
             format!(
                 "클리어 기록: 총 {}회 (최근 {} · {} · {}기)",
-                self.records.len(),
+                self.total_count(),
                 short_ts,
                 src,
                 last.owned_unit_total
             )
+        } else if self.archived_count > 0 {
+            format!("클리어 기록: 총 {}회", self.archived_count)
         } else {
             "클리어 기록: 0회 (승리·세이브 자동 저장)".into()
         }
     }
 
-    /// Observe each 350ms WC3 snapshot and trigger automatic clear recording when:
-    /// 1) Local player game result transitions NEUTRAL (3) -> VICTORY (0)
-    /// 2) Warcraft III writes a new/updated save file in `CustomMapData` during or right after a match
+    /// Observe each 350ms WC3 snapshot and record a clear automatically when:
+    /// 1) the local player's game result goes NEUTRAL (3) -> VICTORY (0). A save written in the
+    ///    minute before (or any time after) the victory is attached to that record;
+    /// 2) without a detected victory, an ORDR match ends and the map writes a save file to
+    ///    `CustomMapData` *after* the match ended (end-of-game save flush).
+    ///
+    /// Saves written mid-match without a victory (e.g. `-save`) are never recorded as clears.
     pub fn observe(&mut self, snap: &Snapshot) -> Option<ClearEvent> {
-        let now = Instant::now();
+        self.observe_at(snap, Instant::now())
+    }
+
+    fn observe_at(&mut self, snap: &Snapshot, now: Instant) -> Option<ClearEvent> {
         let mut event = None;
 
         if snap.in_game {
             if self.active_session != snap.overlay_session {
                 self.active_session = snap.overlay_session.clone();
                 self.match_started_at = Some(now);
+                self.session_from_start = false;
+                self.session_is_ordr = false;
                 self.prev_game_result = -1;
                 self.recorded_victory = false;
                 self.recorded_custom_data = false;
+                self.pending_save = None;
                 self.last_in_game_snap = None;
                 self.rich_in_game_snap = None;
                 self.post_game_deadline = None;
+                self.last_in_game_nanos = 0;
                 self.baseline_files = snapshot_dir_files(&self.custom_map_data_dir, 3);
                 self.last_fs_scan = Some(now);
             }
+            self.session_from_start |= snap.session_from_start;
+            self.last_in_game_nanos = system_now_nanos();
+            self.session_is_ordr |= !snap.record_items.is_empty();
 
             // Preserve the richest snapshot of this match in case victory clears units on screen
             if snap.owned_unit_total > 0 || self.rich_in_game_snap.is_none() {
@@ -149,52 +213,118 @@ impl ClearTracker {
                 && snap.local_player_game_result == PLAYER_GAME_RESULT_VICTORY
                 && !self.recorded_victory
             {
+                // Pick up a save written right before the victory (maps often save, then end).
+                self.poll_fs_now(now, snap);
                 let best = self.rich_in_game_snap.as_ref().unwrap_or(snap).clone();
                 self.recorded_victory = true;
-                event = self.upsert_record(&best, "memory_victory", None, None);
+                let recent_save = self
+                    .pending_save
+                    .take()
+                    .filter(|p| now.saturating_duration_since(p.seen_at) <= PRE_VICTORY_SAVE_WINDOW);
+                event = match recent_save {
+                    Some(p) => {
+                        self.recorded_custom_data = true;
+                        self.upsert_record(
+                            &best,
+                            "memory_victory+custom_map_data",
+                            Some(p.rel_path),
+                            p.snippet,
+                            now,
+                        )
+                    }
+                    None => self.upsert_record(&best, "memory_victory", None, None, now),
+                };
             }
             if snap.local_player_game_result >= 0 {
                 self.prev_game_result = snap.local_player_game_result;
             }
         } else if !self.active_session.is_empty() && self.post_game_deadline.is_none() {
-            // Match just ended: keep watching CustomMapData for 15 seconds for late save flush
-            self.post_game_deadline = Some(now + Duration::from_secs(15));
+            // Match just ended: keep watching CustomMapData for a late save flush
+            self.post_game_deadline = Some(now + POST_GAME_WINDOW);
         }
 
-        // Detector 2: CustomMapData watcher (while in-game or within 15s post-game grace window)
-        let watch_fs = snap.in_game
-            || self
-                .post_game_deadline
-                .map(|dl| now <= dl)
-                .unwrap_or(false);
-        if watch_fs && !self.active_session.is_empty() {
-            let due = self
-                .last_fs_scan
-                .map(|t| now.duration_since(t) >= Duration::from_millis(1200))
-                .unwrap_or(true);
-            if due {
-                self.last_fs_scan = Some(now);
-                if let Some((rel_path, snippet)) = self.poll_custom_map_data_change() {
-                    if !self.recorded_custom_data {
-                        self.recorded_custom_data = true;
-                        let best = self
-                            .rich_in_game_snap
-                            .as_ref()
-                            .or(self.last_in_game_snap.as_ref())
-                            .unwrap_or(snap)
-                            .clone();
-                        let trigger = if self.recorded_victory {
-                            "memory_victory+custom_map_data"
-                        } else {
-                            "custom_map_data"
-                        };
-                        event = self.upsert_record(&best, trigger, Some(rel_path), snippet);
-                    }
+        // Detector 2: CustomMapData watcher (while in-game or within the post-game grace window)
+        let in_post_game = !snap.in_game
+            && self.post_game_deadline.map(|dl| now <= dl).unwrap_or(false);
+        if (snap.in_game || in_post_game) && !self.active_session.is_empty() && self.fs_scan_due(now) {
+            self.last_fs_scan = Some(now);
+            if let Some(change) = self.poll_custom_map_data_change() {
+                if let Some(ev) = self.handle_save_change(change, snap, in_post_game, now) {
+                    event = Some(ev);
                 }
             }
         }
 
         event
+    }
+
+    fn fs_scan_due(&self, now: Instant) -> bool {
+        self.last_fs_scan
+            .map(|t| now.saturating_duration_since(t) >= FS_SCAN_INTERVAL)
+            .unwrap_or(true)
+    }
+
+    /// Immediate scan used right at the victory transition (ignores the scan interval).
+    fn poll_fs_now(&mut self, now: Instant, snap: &Snapshot) {
+        self.last_fs_scan = Some(now);
+        if let Some(change) = self.poll_custom_map_data_change() {
+            let _ = self.handle_save_change(change, snap, false, now);
+        }
+    }
+
+    fn handle_save_change(
+        &mut self,
+        change: ChangedSave,
+        snap: &Snapshot,
+        in_post_game: bool,
+        now: Instant,
+    ) -> Option<ClearEvent> {
+        if self.recorded_custom_data {
+            return None;
+        }
+        if self.recorded_victory {
+            // Save written after the detected victory: merge it into the victory record.
+            self.recorded_custom_data = true;
+            let best = self.best_snapshot(snap);
+            return self.upsert_record(
+                &best,
+                "memory_victory+custom_map_data",
+                Some(change.rel_path),
+                change.snippet,
+                now,
+            );
+        }
+        if in_post_game {
+            // No victory detected. Only a save flushed after the match ended counts, and only
+            // for ORDR matches; a `-save` typed right before leaving has an older mtime.
+            if self.session_is_ordr && change.mtime_nanos > self.last_in_game_nanos {
+                self.recorded_custom_data = true;
+                let best = self.best_snapshot(snap);
+                return self.upsert_record(
+                    &best,
+                    "custom_map_data",
+                    Some(change.rel_path),
+                    change.snippet,
+                    now,
+                );
+            }
+            return None;
+        }
+        // Mid-match save without victory (e.g. `-save`): remember it, but don't record a clear.
+        self.pending_save = Some(PendingSave {
+            rel_path: change.rel_path,
+            snippet: change.snippet,
+            seen_at: now,
+        });
+        None
+    }
+
+    fn best_snapshot(&self, fallback: &Snapshot) -> Snapshot {
+        self.rich_in_game_snap
+            .as_ref()
+            .or(self.last_in_game_snap.as_ref())
+            .unwrap_or(fallback)
+            .clone()
     }
 
     /// Manual backup save triggered from the menu bar ("현재 판 클리어 수동 저장").
@@ -211,11 +341,11 @@ impl ClearTracker {
             return Err("저장할 진행 중/최근 게임 데이터가 없습니다.".into());
         };
 
-        self.upsert_record(&candidate, "manual", None, None)
+        self.upsert_record(&candidate, "manual", None, None, Instant::now())
             .ok_or_else(|| "클리어 기록 파일 저장에 실패했습니다.".into())
     }
 
-    fn poll_custom_map_data_change(&mut self) -> Option<(String, Option<String>)> {
+    fn poll_custom_map_data_change(&mut self) -> Option<ChangedSave> {
         let current = snapshot_dir_files(&self.custom_map_data_dir, 3);
         let mut changed: Option<(PathBuf, u128)> = None;
         for (path, &(len, mtime)) in &current {
@@ -223,21 +353,25 @@ impl ClearTracker {
                 continue;
             }
             let prev = self.baseline_files.get(path);
-            if prev.map(|p| *p != (len, mtime)).unwrap_or(true) {
-                if changed.as_ref().map(|c| mtime >= c.1).unwrap_or(true) {
-                    changed = Some((path.clone(), mtime));
-                }
+            if prev.map(|p| *p != (len, mtime)).unwrap_or(true)
+                && changed.as_ref().map(|c| mtime >= c.1).unwrap_or(true)
+            {
+                changed = Some((path.clone(), mtime));
             }
         }
         self.baseline_files = current;
-        let (path, _) = changed?;
-        let rel = path
+        let (path, mtime_nanos) = changed?;
+        let rel_path = path
             .strip_prefix(&self.custom_map_data_dir)
             .unwrap_or(&path)
             .to_string_lossy()
             .into_owned();
         let snippet = extract_save_snippet(&path);
-        Some((rel, snippet))
+        Some(ChangedSave {
+            rel_path,
+            snippet,
+            mtime_nanos,
+        })
     }
 
     fn upsert_record(
@@ -246,6 +380,7 @@ impl ClearTracker {
         trigger: &str,
         save_file: Option<String>,
         save_snippet: Option<String>,
+        now: Instant,
     ) -> Option<ClearEvent> {
         let now_unix = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -253,8 +388,9 @@ impl ClearTracker {
             .unwrap_or(0);
         let duration_sec = self
             .match_started_at
-            .map(|t| t.elapsed().as_secs())
+            .map(|t| now.saturating_duration_since(t).as_secs())
             .unwrap_or(0);
+        let duration_partial = !self.session_from_start;
         let session_id = if snap.overlay_session.is_empty() {
             format!("manual-{}", now_unix)
         } else {
@@ -287,6 +423,7 @@ impl ClearTracker {
             }
             if duration_sec > existing.duration_sec {
                 existing.duration_sec = duration_sec;
+                existing.duration_partial = duration_partial;
             }
         } else {
             self.records.push(ClearRecord {
@@ -300,6 +437,7 @@ impl ClearTracker {
                     0
                 },
                 duration_sec,
+                duration_partial,
                 owned_unit_total: snap.owned_unit_total,
                 units: snap.units.clone(),
                 record_items: snap.record_items.clone(),
@@ -312,14 +450,47 @@ impl ClearTracker {
             });
         }
 
+        self.archive_overflow();
         if save_records_atomic(&self.clears_path, &self.records).is_err() {
             return None;
         }
         Some(ClearEvent {
-            total_count: self.records.len(),
+            total_count: self.total_count(),
             summary_line: self.latest_summary(),
         })
     }
+
+    /// Keeps `clears.json` (rewritten on every clear) small by moving the oldest records into
+    /// `clears_archive.json`. Nothing is deleted; the stats window reads both files.
+    fn archive_overflow(&mut self) {
+        if self.records.len() <= self.max_active_records {
+            return;
+        }
+        let move_count = self.records.len() - self.keep_active_records.min(self.records.len());
+        let mut archive = load_records(&self.archive_path);
+        archive.extend(self.records.iter().take(move_count).cloned());
+        if save_records_atomic(&self.archive_path, &archive).is_ok() {
+            self.records.drain(..move_count);
+            self.archived_count = archive.len();
+        }
+    }
+
+    #[cfg(test)]
+    fn set_archive_limits(&mut self, max_active: usize, keep_active: usize) {
+        self.max_active_records = max_active;
+        self.keep_active_records = keep_active;
+    }
+}
+
+fn system_now_nanos() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0)
+}
+
+pub fn archive_path_for(clears_path: &Path) -> PathBuf {
+    clears_path.with_file_name("clears_archive.json")
 }
 
 fn snapshot_dir_files(root: &Path, max_depth: usize) -> HashMap<PathBuf, (u64, u128)> {
@@ -439,6 +610,7 @@ pub fn serialize_records(records: &[ClearRecord]) -> String {
         out.push_str(&format!("    \"trigger\": \"{}\",\n", esc(&r.trigger)));
         out.push_str(&format!("    \"player_id\": {},\n", r.player_id));
         out.push_str(&format!("    \"duration_sec\": {},\n", r.duration_sec));
+        out.push_str(&format!("    \"duration_partial\": {},\n", r.duration_partial));
         out.push_str(&format!("    \"owned_unit_total\": {},\n", r.owned_unit_total));
 
         out.push_str("    \"units\": {");
@@ -542,6 +714,7 @@ pub fn parse_records(input: &str) -> Option<Vec<ClearRecord>> {
             trigger: get_str("trigger").unwrap_or_else(|| "manual".into()),
             player_id: get_i64("player_id").unwrap_or(0) as i32,
             duration_sec: get_i64("duration_sec").unwrap_or(0).max(0) as u64,
+            duration_partial: matches!(map.get("duration_partial"), Some(JsonVal::Bool(true))),
             owned_unit_total: get_i64("owned_unit_total").unwrap_or(0).max(0) as u32,
             units,
             record_items: get_str_vec("record_items"),
@@ -554,4 +727,293 @@ pub fn parse_records(input: &str) -> Option<Vec<ClearRecord>> {
         });
     }
     Some(records)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Fixture {
+        root: PathBuf,
+        clears_path: PathBuf,
+        cmd_dir: PathBuf,
+    }
+
+    impl Fixture {
+        fn new(tag: &str) -> Self {
+            let root = std::env::temp_dir().join(format!("ordr_clears_{}_{}", tag, system_now_nanos()));
+            let clears_path = root.join("clears.json");
+            let cmd_dir = root.join("CustomMapData");
+            fs::create_dir_all(cmd_dir.join("ORD")).unwrap();
+            fs::write(cmd_dir.join("ORD/old.txt"), "old save data\n").unwrap();
+            Self {
+                root,
+                clears_path,
+                cmd_dir,
+            }
+        }
+
+        fn tracker(&self) -> ClearTracker {
+            ClearTracker::new(self.clears_path.clone(), self.cmd_dir.clone())
+        }
+
+        fn write_save(&self, name: &str, code: &str) {
+            fs::write(
+                self.cmd_dir.join("ORD").join(name),
+                format!(
+                    "function PreloadFiles takes nothing returns nothing\n\tcall Preload( \"{}\" )\nendfunction\n",
+                    code
+                ),
+            )
+            .unwrap();
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn ordr_snap(session: &str) -> Snapshot {
+        Snapshot {
+            attached: true,
+            in_game: true,
+            pid: 1234,
+            local_player_id: 0,
+            local_player_slot_state: 1,
+            local_player_game_result: PLAYER_GAME_RESULT_NEUTRAL,
+            owned_unit_total: 14,
+            units: [("300h".into(), 2), ("AI00".into(), 1)].into_iter().collect(),
+            record_items: vec!["AI00".into()],
+            gorosei: vec!["새턴".into()],
+            abilities: vec!["원피스".into()],
+            evolution_code: Some("E001".into()),
+            banned: vec!["200h".into()],
+            overlay_session: session.into(),
+            session_from_start: true,
+            ..Snapshot::default()
+        }
+    }
+
+    const TICK: Duration = Duration::from_millis(1300);
+
+    #[test]
+    fn victory_then_save_merges_and_persists() {
+        let fx = Fixture::new("victory");
+        let mut tracker = fx.tracker();
+        let t0 = Instant::now();
+        let mut snap = ordr_snap("sess-clear-1");
+
+        assert!(tracker.observe_at(&snap, t0).is_none());
+        assert_eq!(tracker.total_count(), 0);
+
+        snap.local_player_game_result = PLAYER_GAME_RESULT_VICTORY;
+        let ev1 = tracker.observe_at(&snap, t0 + TICK).expect("expected memory_victory clear");
+        assert_eq!(ev1.total_count, 1);
+        assert!(tracker.observe_at(&snap, t0 + TICK * 2).is_none());
+        assert_eq!(tracker.total_count(), 1);
+
+        fx.write_save("clear_save.txt", "-load ABCD-1234-CLEAR");
+        let ev2 = tracker.observe_at(&snap, t0 + TICK * 3).expect("expected custom_map_data merge");
+        assert_eq!(ev2.total_count, 1);
+
+        let reloaded = load_records(&fx.clears_path);
+        assert_eq!(reloaded.len(), 1);
+        let r = &reloaded[0];
+        assert_eq!(r.session_id, "sess-clear-1");
+        assert_eq!(r.trigger, "memory_victory+custom_map_data");
+        assert_eq!(r.player_id, 1);
+        assert_eq!(r.owned_unit_total, 14);
+        assert_eq!(r.record_items, vec!["AI00"]);
+        assert_eq!(r.gorosei, vec!["새턴"]);
+        assert_eq!(r.abilities, vec!["원피스"]);
+        assert_eq!(r.evolution_code.as_deref(), Some("E001"));
+        assert_eq!(r.banned, vec!["200h"]);
+        assert_eq!(r.save_file.as_deref(), Some("ORD/clear_save.txt"));
+        assert_eq!(r.save_snippet.as_deref(), Some("-load ABCD-1234-CLEAR"));
+        assert!(!r.duration_partial);
+        assert!(r.duration_sec >= 2);
+
+        // Manual save from a fresh tracker appends a second record.
+        let snap2 = Snapshot {
+            in_game: true,
+            local_player_id: 2,
+            owned_unit_total: 9,
+            overlay_session: "sess-manual-2".into(),
+            ..Snapshot::default()
+        };
+        let mut tracker2 = fx.tracker();
+        assert_eq!(tracker2.total_count(), 1);
+        let ev3 = tracker2.record_manual(&snap2).expect("manual clear save failed");
+        assert_eq!(ev3.total_count, 2);
+    }
+
+    #[test]
+    fn mid_game_save_is_not_a_clear() {
+        let fx = Fixture::new("midsave");
+        let mut tracker = fx.tracker();
+        let t0 = Instant::now();
+        let snap = ordr_snap("sess-midsave");
+
+        assert!(tracker.observe_at(&snap, t0).is_none());
+        fx.write_save("mid.txt", "-load MID-GAME");
+        assert!(tracker.observe_at(&snap, t0 + TICK).is_none());
+        assert!(tracker.observe_at(&snap, t0 + TICK * 2).is_none());
+
+        // Player leaves without winning: nothing is recorded, even inside the post-game window.
+        let mut out = snap.clone();
+        out.in_game = false;
+        for i in 3..8 {
+            assert!(tracker.observe_at(&out, t0 + TICK * i).is_none());
+        }
+        assert_eq!(tracker.total_count(), 0);
+        assert!(load_records(&fx.clears_path).is_empty());
+    }
+
+    #[test]
+    fn save_shortly_before_victory_is_attached() {
+        let fx = Fixture::new("previctory");
+        let mut tracker = fx.tracker();
+        let t0 = Instant::now();
+        let mut snap = ordr_snap("sess-previctory");
+
+        assert!(tracker.observe_at(&snap, t0).is_none());
+        fx.write_save("final.txt", "-load FINAL-CODE");
+        assert!(tracker.observe_at(&snap, t0 + TICK).is_none());
+
+        snap.local_player_game_result = PLAYER_GAME_RESULT_VICTORY;
+        let ev = tracker.observe_at(&snap, t0 + TICK * 2).expect("victory clear");
+        assert_eq!(ev.total_count, 1);
+        let r = &load_records(&fx.clears_path)[0];
+        assert_eq!(r.trigger, "memory_victory+custom_map_data");
+        assert_eq!(r.save_snippet.as_deref(), Some("-load FINAL-CODE"));
+    }
+
+    #[test]
+    fn stale_mid_game_save_is_not_attached_to_victory() {
+        let fx = Fixture::new("stalesave");
+        let mut tracker = fx.tracker();
+        let t0 = Instant::now();
+        let mut snap = ordr_snap("sess-stale");
+
+        assert!(tracker.observe_at(&snap, t0).is_none());
+        fx.write_save("early.txt", "-load EARLY");
+        assert!(tracker.observe_at(&snap, t0 + TICK).is_none());
+
+        snap.local_player_game_result = PLAYER_GAME_RESULT_VICTORY;
+        let later = t0 + TICK + PRE_VICTORY_SAVE_WINDOW + Duration::from_secs(5);
+        tracker.observe_at(&snap, later).expect("victory clear");
+        let r = &load_records(&fx.clears_path)[0];
+        assert_eq!(r.trigger, "memory_victory");
+        assert!(r.save_snippet.is_none());
+    }
+
+    #[test]
+    fn end_of_game_save_without_victory_detection() {
+        let fx = Fixture::new("postgame");
+        let mut tracker = fx.tracker();
+        let t0 = Instant::now();
+        let snap = ordr_snap("sess-postgame");
+        assert!(tracker.observe_at(&snap, t0).is_none());
+
+        let mut out = snap.clone();
+        out.in_game = false;
+        assert!(tracker.observe_at(&out, t0 + TICK).is_none());
+        std::thread::sleep(Duration::from_millis(20));
+        fx.write_save("end.txt", "-load END-FLUSH");
+        let ev = tracker.observe_at(&out, t0 + TICK * 2).expect("post-game save clear");
+        assert_eq!(ev.total_count, 1);
+        let r = &load_records(&fx.clears_path)[0];
+        assert_eq!(r.trigger, "custom_map_data");
+        assert_eq!(r.save_snippet.as_deref(), Some("-load END-FLUSH"));
+
+        // Past the grace window nothing more is picked up.
+        fx.write_save("late.txt", "-load TOO-LATE");
+        assert!(tracker
+            .observe_at(&out, t0 + TICK * 2 + POST_GAME_WINDOW + Duration::from_secs(1))
+            .is_none());
+    }
+
+    #[test]
+    fn non_ordr_post_game_save_is_ignored() {
+        let fx = Fixture::new("nonordr");
+        let mut tracker = fx.tracker();
+        let t0 = Instant::now();
+        let mut snap = ordr_snap("sess-other-map");
+        snap.record_items.clear();
+        assert!(tracker.observe_at(&snap, t0).is_none());
+        let mut out = snap.clone();
+        out.in_game = false;
+        assert!(tracker.observe_at(&out, t0 + TICK).is_none());
+        std::thread::sleep(Duration::from_millis(20));
+        fx.write_save("other.txt", "-load OTHER");
+        assert!(tracker.observe_at(&out, t0 + TICK * 2).is_none());
+        assert_eq!(tracker.total_count(), 0);
+    }
+
+    #[test]
+    fn attaching_mid_game_marks_duration_partial() {
+        let fx = Fixture::new("partial");
+        let mut tracker = fx.tracker();
+        let t0 = Instant::now();
+        let mut snap = ordr_snap("sess-partial");
+        snap.session_from_start = false;
+        assert!(tracker.observe_at(&snap, t0).is_none());
+        snap.local_player_game_result = PLAYER_GAME_RESULT_VICTORY;
+        tracker.observe_at(&snap, t0 + TICK).expect("victory clear");
+        let r = &load_records(&fx.clears_path)[0];
+        assert!(r.duration_partial);
+    }
+
+    #[test]
+    fn overflow_moves_oldest_records_to_archive() {
+        let fx = Fixture::new("archive");
+        let mut tracker = fx.tracker();
+        tracker.set_archive_limits(5, 3);
+        for i in 0..6 {
+            let snap = Snapshot {
+                in_game: true,
+                owned_unit_total: i,
+                overlay_session: format!("sess-{}", i),
+                ..Snapshot::default()
+            };
+            tracker.record_manual(&snap).expect("manual save");
+        }
+        assert_eq!(tracker.total_count(), 6);
+        let active = load_records(&fx.clears_path);
+        let archive = load_records(&archive_path_for(&fx.clears_path));
+        assert_eq!(active.len(), 3);
+        assert_eq!(archive.len(), 3);
+        assert_eq!(archive[0].session_id, "sess-0");
+        assert_eq!(active[2].session_id, "sess-5");
+
+        let reopened = fx.tracker();
+        assert_eq!(reopened.total_count(), 6);
+        assert!(reopened.latest_summary().contains("총 6회"));
+    }
+
+    #[test]
+    fn serialize_parse_roundtrip_and_legacy_records() {
+        let fx = Fixture::new("roundtrip");
+        let mut tracker = fx.tracker();
+        let mut snap = ordr_snap("sess-rt");
+        snap.session_from_start = false;
+        tracker.record_manual(&snap).unwrap();
+        let text = fs::read_to_string(&fx.clears_path).unwrap();
+        let parsed = parse_records(&text).unwrap();
+        assert_eq!(serialize_records(&parsed), text);
+
+        // v0.3.0 files have no duration_partial key.
+        let legacy = parse_records(r#"[{"session_id":"old","duration_sec":120,"trigger":"memory_victory"}]"#).unwrap();
+        assert_eq!(legacy.len(), 1);
+        assert!(!legacy[0].duration_partial);
+        assert_eq!(legacy[0].duration_sec, 120);
+    }
+
+    #[test]
+    fn iso_formatting() {
+        assert_eq!(format_iso_utc(0), "1970-01-01T00:00:00Z");
+        assert_eq!(format_iso_utc(1_766_275_200), "2025-12-21T00:00:00Z");
+    }
 }

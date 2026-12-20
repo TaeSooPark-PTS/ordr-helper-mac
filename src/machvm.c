@@ -8,6 +8,27 @@
 #include <string.h>
 #include <sys/types.h>
 
+static const char kWc3BinarySuffix[] = "/Warcraft III.app/Contents/MacOS/Warcraft III";
+
+/// Cheap re-check of a previously found PID: returns `pid` (and fills `out_path`) if it is still
+/// the Warcraft III game binary, or 0 if it exited / the PID was reused by another process.
+int32_t wc3_check_pid(int32_t pid, char *out_path, size_t out_path_cap) {
+    if (pid <= 0) {
+        return 0;
+    }
+    char pathbuf[PROC_PIDPATHINFO_MAXSIZE];
+    int len = proc_pidpath((pid_t)pid, pathbuf, sizeof(pathbuf));
+    if (len <= 0 || strstr(pathbuf, kWc3BinarySuffix) == NULL) {
+        return 0;
+    }
+    if (out_path && out_path_cap > 0) {
+        size_t copy_len = (size_t)len < (out_path_cap - 1) ? (size_t)len : (out_path_cap - 1);
+        memcpy(out_path, pathbuf, copy_len);
+        out_path[copy_len] = '\0';
+    }
+    return pid;
+}
+
 /// Find the PID and executable path of a running Warcraft III process using libproc (zero AppKit overhead).
 /// Returns PID > 0 if found, or 0 if not running.
 int32_t wc3_find_process(char *out_path, size_t out_path_cap) {
@@ -30,7 +51,7 @@ int32_t wc3_find_process(char *out_path, size_t out_path_cap) {
         int len = proc_pidpath(pid, pathbuf, sizeof(pathbuf));
         if (len <= 0) continue;
         // Match the actual Warcraft III game binary (exclude Warcraft III Launcher)
-        if (strstr(pathbuf, "/Warcraft III.app/Contents/MacOS/Warcraft III") != NULL) {
+        if (strstr(pathbuf, kWc3BinarySuffix) != NULL) {
             found_pid = (int32_t)pid;
             if (out_path && out_path_cap > 0) {
                 size_t copy_len = (size_t)len < (out_path_cap - 1) ? (size_t)len : (out_path_cap - 1);

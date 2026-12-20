@@ -1,0 +1,35 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: rustup toolchain install stable --profile minimal
+
+      - name: Check tag matches Cargo.toml version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          test "v$version" = "$GITHUB_REF_NAME"
+
+      - name: Test
+        run: cargo test --release
+
+      - name: Bundle & zip
+        run: |
+          sh bundle.sh "$RUNNER_TEMP/ordr_helper_mac.app"
+          ditto -c -k --keepParent "$RUNNER_TEMP/ordr_helper_mac.app" "$RUNNER_TEMP/ordr_helper_mac.zip"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/ordr_helper_mac.zip" --title "$GITHUB_REF_NAME" --generate-notes
