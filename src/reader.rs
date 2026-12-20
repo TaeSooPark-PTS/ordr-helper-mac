@@ -3,6 +3,7 @@ use std::ffi::CStr;
 use std::os::raw::c_char;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use crate::rules::{AddonRules, RuleLoader};
 use crate::scanner::{scan_warcraft_binary, ResolvedOffsets};
 
 extern "C" {
@@ -83,61 +84,32 @@ fn new_session_id(counter: u64) -> String {
     format!("mac-{:x}-{}", nanos, counter)
 }
 
-fn gorosei_name(code: &str) -> Option<&'static str> {
-    match code {
-        "E20o" => Some("워큐리"),
-        "130o" => Some("새턴"),
-        "230o" => Some("나스쥬로"),
-        _ => None,
-    }
-}
-
-fn tracked_ability(rev_code: &str) -> Option<(&'static str, &'static str)> {
-    match rev_code {
-        "VK0A" => Some(("A0KV", "원피스")),
-        "A31A" => Some(("A13A", "그린블러드 부여")),
-        "431A" => Some(("A134", "그린블러드 강화")),
-        "WK0A" => Some(("A0KW", "강렬함")),
-        "YK0A" => Some(("A0KY", "냉철함")),
-        "XK0A" => Some(("A0KX", "신속함")),
-        "9P0A" => Some(("A0P9", "기후 변화")),
-        "8P0A" => Some(("A0P8", "카리스마")),
-        "BP0A" => Some(("A0PB", "식량 보급")),
-        "AP0A" => Some(("A0PA", "해상 디너")),
-        _ => None,
-    }
-}
-
-const ORDR_RECORD_ITEMS: [&str; 22] = [
-    "AI00", "AI01", "AI02", "AI03", "AI04", "AI05", "AI06", "AI07", "AI08", "AI09", "AI10",
-    "AI11", "AI12", "AI13", "AI14", "AI15", "AI16", "AI17", "AI18", "AI19", "AI20", "AI21",
-];
-
-/// Evaluate ORDR record-book items (`AI00`..`AI21`) from entries observed in `CPlayerTechtree`.
-/// - If at least one `AI00`..`AI21` entry exists in the hash table (ORDR initialized its record book),
+/// Evaluate ORDR record-book items (`AI00`..`AI21` + any custom entries in `addon_rules.json`)
+/// from entries observed in `CPlayerTechtree`.
+/// - If at least one record item exists in the hash table (ORDR initialized its record book),
 ///   match `CPlayerTechtree::GetAbilityAvailable` exactly: present -> `flag & 1`, absent -> `true`.
-/// - If NO `AI00`..`AI21` entries exist (non-ORDR map or pre-init), return empty (avoid false positives).
-pub fn evaluate_ordr_techtree_items(table_entries: &HashMap<String, bool>, out_items: &mut BTreeSet<String>) {
-    let is_ordr_initialized = ORDR_RECORD_ITEMS.iter().any(|&code| table_entries.contains_key(code));
+/// - If NO record items exist (non-ORDR map or pre-init), return empty (avoid false positives).
+pub fn evaluate_ordr_techtree_items_with_rules(
+    table_entries: &HashMap<String, bool>,
+    record_items: &BTreeSet<String>,
+    out_items: &mut BTreeSet<String>,
+) {
+    let is_ordr_initialized = record_items.iter().any(|code| table_entries.contains_key(code));
     if !is_ordr_initialized {
         return;
     }
-    for &code in &ORDR_RECORD_ITEMS {
+    for code in record_items {
         let available = table_entries.get(code).copied().unwrap_or(true);
         if available {
-            out_items.insert(code.to_string());
+            out_items.insert(code.clone());
         }
     }
 }
 
-fn inventory_item_code(rev_code: &str) -> Option<&'static str> {
-    match rev_code {
-        "100I" => Some("AI00"), // 우타의 헤드셋
-        "000I" => Some("AI01"), // 태양신의 흔적
-        "200I" => Some("AI02"), // 불사조의 깃털
-        "300I" => Some("AI03"), // 흑도 슈스이
-        _ => None,
-    }
+#[cfg(test)]
+pub fn evaluate_ordr_techtree_items(table_entries: &HashMap<String, bool>, out_items: &mut BTreeSet<String>) {
+    let defaults = AddonRules::default();
+    evaluate_ordr_techtree_items_with_rules(table_entries, &defaults.record_items, out_items);
 }
 
 #[derive(Default)]
@@ -159,6 +131,7 @@ pub struct WC3Reader {
     play_count: u64,
     overlay_session: String,
     chunk_buf: Vec<u8>,
+    rule_loader: RuleLoader,
 }
 
 impl Drop for WC3Reader {
@@ -180,13 +153,38 @@ impl WC3Reader {
             play_count: 0,
             overlay_session: new_session_id(0),
             chunk_buf: Vec::new(),
+            rule_loader: RuleLoader::new_default(),
         }
     }
 
     pub fn force_rescan(&mut self) {
         self.offsets = None;
         self.fingerprint_ok = false;
+        self.rule_loader.reload_now();
         self.detach();
+    }
+
+    pub fn reload_rules_now(&mut self) -> bool {
+        self.rule_loader.reload_now()
+    }
+
+    pub fn rules_summary(&self) -> String {
+        let r = self.rule_loader.rules();
+        if r.loaded_from_file {
+            format!(
+                "커스텀 규칙(addon_rules.json · 기록지침 {} · 오로성 {} · 어빌 {})",
+                r.record_items.len(),
+                r.gorosei.len(),
+                r.tracked_abilities.len()
+            )
+        } else {
+            format!(
+                "기본 규칙(기록지침 {} · 오로성 {} · 어빌 {})",
+                r.record_items.len(),
+                r.gorosei.len(),
+                r.tracked_abilities.len()
+            )
+        }
     }
 
     pub fn detach(&mut self) {
@@ -295,11 +293,12 @@ impl WC3Reader {
     }
 
     /// Walks CPlayerWar3 -> CPlayerTechtree ability-availability hash table (matching war3.getPlayerAbilityAvailable)
-    /// and inserts all explicitly enabled ORDR record-book items (`AI00`..`AI21`) into `out_items`.
+    /// and inserts all active ORDR record-book items into `out_items`.
     fn scan_player_techtree_items(
         &self,
         player_ptr: u64,
         off: &ResolvedOffsets,
+        rules: &AddonRules,
         out_items: &mut BTreeSet<String>,
     ) {
         let Some(techtree_ptr) = self.read_u64(player_ptr.wrapping_add(off.player_techtree_offset)) else {
@@ -347,17 +346,18 @@ impl WC3Reader {
                 let available = (node_buf[off.techtree_node_flag_offset] & 1) != 0;
                 if let Some(rev_code) = fourcc_ascii(raw_key) {
                     let normal_code: String = rev_code.chars().rev().collect();
-                    if ORDR_RECORD_ITEMS.contains(&normal_code.as_str()) {
+                    if rules.record_items.contains(&normal_code) {
                         observed.insert(normal_code, available);
                     }
                 }
                 node = next_node;
             }
         }
-        evaluate_ordr_techtree_items(&observed, out_items);
+        evaluate_ordr_techtree_items_with_rules(&observed, &rules.record_items, out_items);
     }
 
     pub fn poll(&mut self) -> Snapshot {
+        self.rule_loader.poll_hot_reload();
         let t0 = Instant::now();
         let mut path_buf = [0 as c_char; 4096];
         let pid = unsafe { wc3_find_process(path_buf.as_mut_ptr(), path_buf.len()) };
@@ -596,13 +596,15 @@ impl WC3Reader {
             self.chunk_buf.resize(chunk_bytes, 0);
         }
 
+        let rules = self.rule_loader.rules().clone();
+
         let mut units = BTreeMap::<String, u32>::new();
         let mut banned_set = BTreeSet::<String>::new();
         let mut gorosei_set = BTreeSet::<String>::new();
-        let mut ability_map = BTreeMap::<String, &'static str>::new();
+        let mut ability_map = BTreeMap::<String, String>::new();
         let mut item_codes = BTreeSet::<String>::new();
         if local_player_ptr >= 0x10000 {
-            self.scan_player_techtree_items(local_player_ptr, &offsets, &mut item_codes);
+            self.scan_player_techtree_items(local_player_ptr, &offsets, &rules, &mut item_codes);
         }
         let mut evolution_code: Option<String> = None;
         let mut scanned_units = 0u32;
@@ -640,11 +642,11 @@ impl WC3Reader {
                 let vertex_color = le_u32(&self.chunk_buf, off + offsets.unit_vertex_color_offset);
                 scanned_units += 1;
 
-                if gorosei_name(&code).is_some() {
+                if rules.gorosei.contains_key(&code) {
                     gorosei_set.insert(code.clone());
                 }
 
-                let is_banned = (vertex_color & 0x00ff_ffff) == 0x0026_2626;
+                let is_banned = (vertex_color & 0x00ff_ffff) == rules.banned_vertex_rgb;
                 if owner == local_player_id {
                     if is_banned {
                         banned_set.insert(code);
@@ -667,8 +669,8 @@ impl WC3Reader {
                                 break;
                             }
                             if let Some(ab_code) = fourcc_ascii(le_u32(&ab_buf, 0x70)) {
-                                if let Some((resp_code, label)) = tracked_ability(&ab_code) {
-                                    ability_map.insert(resp_code.to_string(), label);
+                                if let Some((resp_code, label)) = rules.tracked_abilities.get(&ab_code) {
+                                    ability_map.insert(resp_code.clone(), label.clone());
                                 }
                             }
                             ab_id1 = le_i32(&ab_buf, 0x58);
@@ -692,8 +694,8 @@ impl WC3Reader {
                                             if let Some(item_ptr) = self.resolve_wrapped_agent(table, it_id1, it_id2) {
                                                 if let Some(item_raw) = self.read_u32(item_ptr.wrapping_add(0x70)) {
                                                     if let Some(item_code) = fourcc_ascii(item_raw) {
-                                                        if let Some(mapped) = inventory_item_code(&item_code) {
-                                                            item_codes.insert(mapped.to_string());
+                                                        if let Some(mapped) = rules.inventory_items.get(&item_code) {
+                                                            item_codes.insert(mapped.clone());
                                                         } else {
                                                             *units.entry(item_code).or_insert(0) += 1;
                                                         }
@@ -728,7 +730,9 @@ impl WC3Reader {
                                         if !self.read_exact(ab_ptr, &mut ab_buf) {
                                             break;
                                         }
-                                        if fourcc_ascii(le_u32(&ab_buf, 0x70)).as_deref() == Some("2enA") {
+                                        if fourcc_ascii(le_u32(&ab_buf, 0x70)).as_deref()
+                                            == Some(rules.evolution_ability_code.as_str())
+                                        {
                                             evolution_code = Some(code.clone());
                                             break;
                                         }
@@ -760,14 +764,14 @@ impl WC3Reader {
         let mut gorosei_labels = Vec::new();
         for gc in &gorosei_set {
             units.insert(gc.clone(), 1);
-            if let Some(name) = gorosei_name(gc) {
-                gorosei_labels.push(name.to_string());
+            if let Some(name) = rules.gorosei.get(gc) {
+                gorosei_labels.push(name.clone());
             }
         }
         let mut ability_labels = Vec::new();
         for (ac, label) in &ability_map {
             units.insert(ac.clone(), 1);
-            ability_labels.push((*label).to_string());
+            ability_labels.push(label.clone());
         }
 
         let latency_ms = t0.elapsed().as_millis() as u32;

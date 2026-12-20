@@ -17,9 +17,13 @@ Windows 전용인 공식 `tmo.gg` 데스크톱 로컬 브릿지 프로토콜(`ht
 - **초경량 네이티브 미니 GUI & 메뉴바 앱 (`src/menubar.m`)**
   - 외부 의존성 0개 (Zero-crate Rust), 최종 바이너리 약 500 KB (Electron/Chromium 번들 없음).
   - 앱 실행 시 다크/라이트 모드 자동 적응 미니 상태창이 열리며, 창을 닫아도 상단 메뉴바(`○ ORDR` / `● N기`)에서 백그라운드로 계속 동작합니다.
-- **온디맨드 `WKWebView` 반투명 오버레이 (`src/menubar.m`)**
-  - 상태창/메뉴바에서 **`오버레이 열기`** 를 눌렀을 때만 macOS 내장 `WKWebView`를 생성해 워3 창 위에 항상 위(`Always on Top`)로 띄웁니다. 오버레이를 닫으면 `WKWebView`를 즉시 해제해 추가 메모리 0 MB로 되돌립니다.
-  - **투명도 슬라이더(40~100%)**, **클릭 투과(Click-through)** 토글, **창 위치·크기 자동 기억** 지원 (창 모드 / 테두리 없는 전체화면 권장).
+- **온디맨드 `WKWebView` 반투명 오버레이 & 전역 단축키 (`src/menubar.m`)**
+  - 상태창/메뉴바 또는 전역 단축키 **`⌥⌘O`** 로 macOS 내장 `WKWebView`를 온디맨드 생성해 워3 창 위에 항상 위(`Always on Top`)로 띄웁니다. 오버레이를 닫으면 `WKWebView`를 즉시 해제해 추가 메모리 0 MB로 되돌립니다.
+  - **투명도 슬라이더(40~100%)**, **클릭 투과(Click-through · 전역 단축키 `⌥⌘T`)**, **창 위치·크기 자동 기억** 지원 (권한 불필요 `Carbon` 전역 단축키, 창 모드 / 테두리 없는 전체화면 권장).
+- **원랜디 퀵 명령어 바 (`src/menubar.m`)**
+  - `-시야 160`, `-시야 180`, `-조합`, `-save`, `-확률` 등 자주 쓰는 명령어를 오버레이 상단·상태창에서 1클릭으로 복사/자동 입력(사용자 커스텀 편집 지원).
+- **외부 패치 규칙 핫리로드 (`src/rules.rs`)**
+  - `~/Library/Application Support/ordr_helper_mac/addon_rules.json`을 생성·수정하면 원랜디 신규 패치로 추가된 기록지침(`AI22` 등)·오로성·어빌리티 코드를 앱 재빌드 없이 2초 내 자동 반영합니다.
 - **하드코딩 없는 동적 Mach-O 오프셋 & 난독화 키 스캐너 (`src/scanner.rs`)**
   - `Warcraft III` 실행 시 실제 바이너리에서 Itanium RTTI(`5CUnit`, `InstanceGenerator<CUnit>`)와 JASS 네이티브 테이블(`GetLocalPlayer`, `GetUnitTypeId`, `GetOwningPlayer`, `IsUnitHidden`, `IsUnitIllusion`, `IsUnitType`, `SetUnitVertexColor`, `GetUnitX`, `GetUnitAbilityLevel`, `UnitItemInSlot`, `GetStartLocationX`, `GetPlayerStartLocation`, `GetPlayerSlotState`, `RemovePlayer`, `SetPlayerAbilityAvailable`)을 자동 역추적합니다.
   - `CGameWar3*`, `CDataAllocator<CUnit>*`의 64비트 포인터 난독화(`add`/`xor`/`rol`/`ror`) 키까지 심볼릭 평가기로 동적 추출하므로 워3 마이너 패치에도 앱 수정 없이 자동 대응합니다(스캔 약 65ms).
@@ -30,17 +34,17 @@ Windows 전용인 공식 `tmo.gg` 데스크톱 로컬 브릿지 프로토콜(`ht
   - `http://127.0.0.1:25625` (`/status`, `/warcraft3/datas`, `/warcraft3/postchat/:cmd`) 로컬 브릿지 제공 (`https://tmo.gg` / `https://www.tmo.gg` Origin 및 Localhost Host만 허용).
   - **기본 모드 (OFF · 권한 불필요)**: 웹에서 ⚒ 버튼 클릭 시 조합 명령어(예: `레베카조합`)를 클립보드에 자동 복사합니다. 워3 채팅창에서 `Enter` → `Ctrl+V` → `Enter`로 바로 붙여넣기 할 수 있습니다.
   - **선택 토글 (`⚒ 채팅 자동 입력` ON)**: 메뉴바에서 켜고 macOS `손쉬운 사용(Accessibility)` 권한을 허용하면, ⚒ 클릭 시 클립보드 복사 → 워3 창 활성화 확인 → `Enter` → `Ctrl+V` → `Enter`까지 자동 입력합니다. 권한이 없거나 워3 창 전환에 실패하면 키를 보내지 않고 클립보드 복사로 안전하게 폴백합니다.
-- **자동 클리어 기록 (`src/clears.rs`)**
+- **자동 클리어 기록 & 통계 뷰어 (`src/clears.rs`, `src/menubar.m`)**
   - 저장 경로: `~/Library/Application Support/ordr_helper_mac/clears.json`
   - **이중 자동 감지**: ① 워3 메모리 내 플레이어 승리 판정(`PLAYER_GAME_RESULT_NEUTRAL(3) → VICTORY(0)`) 동적 감지 + ② `CustomMapData` 새 세이브/클리어 파일 생성 감지를 결합해, 클리어 시 플레이 시간·보유 유닛·기록지침·오로성·변질 밴·세이브 스니펫을 자동 기록합니다(한 판당 중복 방지).
-  - 메뉴바에서 **`현재 판 클리어 수동 저장`** 및 **`클리어 기록 열기 (clears.json)`** 도 지원합니다.
+  - 앱 내 **`기록 · 통계 보기`** 창에서 총 클리어 수·최단/평균 클리어 타임·전체 기록 표·세이브코드 1클릭 복사를 지원합니다.
 - **Mac 로그인 시 자동 실행 (`src/menubar.m`)**
   - 메뉴바·상태창 **`Mac 로그인 시 자동 실행`** 토글로 `~/Library/LaunchAgents/com.ordrhelper.mac.plist` (`--background`)를 깔끔하게 등록/해제합니다.
 
 ---
 
 ## 다운로드 (미리 빌드된 앱)
-- [dist/ordr_helper_mac.zip](dist/ordr_helper_mac.zip) 또는 GitHub Releases(`v0.2.1`)에서 압축을 풀고 `ordr_helper_mac.app`을 실행하세요.
+- [dist/ordr_helper_mac.zip](dist/ordr_helper_mac.zip) 또는 GitHub Releases(`v0.3.0`)에서 압축을 풀고 `ordr_helper_mac.app`을 실행하세요.
 - 처음 실행 시 "확인되지 않은 개발자" 경고가 뜨면 `시스템 설정 → 개인정보 보호 및 보안 → 확인 없이 열기`를 누르거나, 터미널에서 `xattr -cr ordr_helper_mac.app`을 실행해 주세요.
 
 ## 빌드 & 실행 (macOS 14+, Apple Silicon / Intel)
@@ -82,10 +86,12 @@ ordr-helper-mac/
 ├── LICENSE            # MIT License
 └── src/
     ├── main.rs        # 엔트리포인트, 폴링 루프, 유닛 테스트
+    ├── json.rs        # 공용 제로-크레이트 JSON 파서·이스케이퍼
+    ├── rules.rs       # 외부 addon_rules.json 핫리로드 엔진
     ├── scanner.rs     # 하드코딩 없는 Mach-O 동적 오프셋·복호화 키 스캐너
     ├── reader.rs      # 읽기 전용 Mach VM 워3 상태·유닛·테크트리·승리 판정 리더
     ├── clears.rs      # 승리/CustomMapData 이중 감지 자동 클리어 기록기 (clears.json)
     ├── server.rs      # 127.0.0.1:25625 로컬 HTTP 브릿지 (CORS/PNA/Origin 보안)
     ├── machvm.c       # 최소 C Mach VM (task_for_pid / mach_vm_read_overwrite)
-    └── menubar.m      # Cocoa 메뉴바 UI, 로그인 항목 토글, 클립보드/CGEvent 하이브리드
+    └── menubar.m      # Cocoa 메뉴바·미니 GUI·전역 단축키·온디맨드 오버레이·클리어 통계 뷰어
 ```

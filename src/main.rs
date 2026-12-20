@@ -1,12 +1,14 @@
 mod clears;
+mod json;
 mod reader;
+mod rules;
 mod scanner;
 mod server;
 
-use std::ffi::CString;
+use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 use std::thread;
 use std::time::Duration;
 
@@ -20,8 +22,11 @@ extern "C" {
         on_quit: extern "C" fn(),
         on_autochat_changed: extern "C" fn(i32),
         on_manual_clear: extern "C" fn(),
+        on_quick_chat: extern "C" fn(*const c_char),
+        on_open_rules: extern "C" fn(),
         open_window_on_launch: i32,
     );
+    fn menubar_notify_clears_changed();
     fn menubar_update(
         conn_state: i32,
         short_title: *const c_char,
@@ -35,9 +40,11 @@ extern "C" {
 }
 
 static RESCAN_REQUESTED: AtomicBool = AtomicBool::new(false);
+static RELOAD_RULES_REQUESTED: AtomicBool = AtomicBool::new(false);
 static SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
 static AUTO_CHAT_ENABLED: AtomicBool = AtomicBool::new(false);
 static MANUAL_CLEAR_REQUESTED: AtomicBool = AtomicBool::new(false);
+static SHARED_SNAP: OnceLock<Arc<RwLock<Snapshot>>> = OnceLock::new();
 
 extern "C" fn handle_rescan() {
     RESCAN_REQUESTED.store(true, Ordering::Relaxed);
@@ -55,7 +62,34 @@ extern "C" fn handle_manual_clear() {
     MANUAL_CLEAR_REQUESTED.store(true, Ordering::Relaxed);
 }
 
-fn push_menubar_state(snap: &Snapshot, clears_summary: &str, server_status: &str) {
+extern "C" fn handle_open_rules() {
+    let path = rules::default_rules_path();
+    let _ = rules::ensure_rules_template(&path);
+    RELOAD_RULES_REQUESTED.store(true, Ordering::Relaxed);
+}
+
+extern "C" fn handle_quick_chat(c_cmd: *const c_char) {
+    if c_cmd.is_null() {
+        return;
+    }
+    let Ok(cmd) = unsafe { CStr::from_ptr(c_cmd) }.to_str() else {
+        return;
+    };
+    let snap = SHARED_SNAP
+        .get()
+        .and_then(|s| s.read().ok())
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    let want_auto = AUTO_CHAT_ENABLED.load(Ordering::Relaxed) && snap.in_game && snap.pid > 0;
+    let pid = if snap.in_game { snap.pid } else { 0 };
+    if let Ok(c_str) = CString::new(cmd) {
+        unsafe {
+            menubar_post_chat(pid, c_str.as_ptr(), if want_auto { 1 } else { 0 });
+        }
+    }
+}
+
+fn push_menubar_state(snap: &Snapshot, clears_summary: &str, rules_summary: &str, server_status: &str) {
     let (conn_state, short_title) = if snap.in_game {
         (2, format!("● {}기", snap.owned_unit_total))
     } else if snap.attached {
@@ -78,7 +112,7 @@ fn push_menubar_state(snap: &Snapshot, clears_summary: &str, server_status: &str
         extras.push(format!("진화체: {}", evo));
     }
     let extra_line = if extras.is_empty() {
-        "특수 감지(오로성·어빌리티·밴): 없음".to_string()
+        rules_summary.to_string()
     } else {
         extras.join("  |  ")
     };
@@ -128,6 +162,7 @@ fn main() {
     let headless = args.iter().any(|a| a == "--headless");
     let background = args.iter().any(|a| a == "--background");
     let shared = Arc::new(RwLock::new(Snapshot::default()));
+    let _ = SHARED_SNAP.set(Arc::clone(&shared));
 
     let postchat_handler = Arc::new(move |snap: &Snapshot, cmd: &str| -> PostChatOutcome {
         let want_auto = AUTO_CHAT_ENABLED.load(Ordering::Relaxed) && snap.in_game && snap.pid > 0;
@@ -178,6 +213,9 @@ fn main() {
                 if RESCAN_REQUESTED.swap(false, Ordering::Relaxed) {
                     wc3.force_rescan();
                 }
+                if RELOAD_RULES_REQUESTED.swap(false, Ordering::Relaxed) {
+                    wc3.reload_rules_now();
+                }
                 let snap = wc3.poll();
                 if let Ok(mut guard) = shared_bg.write() {
                     *guard = snap.clone();
@@ -191,6 +229,8 @@ fn main() {
                             tracker.clears_path().display(),
                             ev.summary_line
                         );
+                    } else {
+                        unsafe { menubar_notify_clears_changed() };
                     }
                     clears_note = Some(format!("✓ 자동 저장됨 · {}", ev.summary_line));
                     note_ticks = 20;
@@ -199,6 +239,9 @@ fn main() {
                 if MANUAL_CLEAR_REQUESTED.swap(false, Ordering::Relaxed) {
                     match tracker.record_manual(&snap) {
                         Ok(ev) => {
+                            if !headless {
+                                unsafe { menubar_notify_clears_changed() };
+                            }
                             clears_note = Some(format!("✓ 수동 저장 완료 · {}", ev.summary_line));
                             note_ticks = 20;
                         }
@@ -230,7 +273,8 @@ fn main() {
                         last_log = snap.status_detail.clone();
                     }
                 } else {
-                    push_menubar_state(&snap, &clears_line, &srv_status_bg);
+                    let r_summary = wc3.rules_summary();
+                    push_menubar_state(&snap, &clears_line, &r_summary, &srv_status_bg);
                 }
                 thread::sleep(Duration::from_millis(350));
             }
@@ -249,6 +293,8 @@ fn main() {
                 handle_quit,
                 handle_autochat_changed,
                 handle_manual_clear,
+                handle_quick_chat,
+                handle_open_rules,
                 if background { 0 } else { 1 },
             );
         }
@@ -340,6 +386,48 @@ mod tests {
     }
 
     #[test]
+    fn test_addon_rules_json_override_and_hot_reload() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("ordr_rules_test_{}", nonce));
+        let path = root.join("addon_rules.json");
+
+        // Starts with defaults when file does not exist
+        let mut loader = rules::RuleLoader::new(path.clone());
+        assert!(!loader.rules().loaded_from_file);
+        assert_eq!(loader.rules().record_items.len(), 22);
+        assert_eq!(loader.rules().gorosei.len(), 3);
+
+        // Create default template and verify lossless round-trip
+        rules::ensure_rules_template(&path).expect("template write failed");
+        assert!(loader.reload_now());
+        assert!(loader.rules().loaded_from_file);
+        assert_eq!(loader.rules().record_items.len(), 22);
+        assert_eq!(loader.rules().banned_vertex_rgb, 0x0026_2626);
+
+        // User edits addon_rules.json to add AI22, new gorosei, and new ability -> hot reloads!
+        let mut custom = rules::AddonRules::default();
+        custom.record_items.insert("AI22".into());
+        custom.gorosei.insert("990o".into(), "신규오로성".into());
+        custom
+            .tracked_abilities
+            .insert("ZZ0A".into(), ("A0ZZ".into(), "신규어빌".into()));
+        fs::write(&path, custom.to_pretty_json()).unwrap();
+
+        assert!(loader.reload_now());
+        assert!(loader.rules().record_items.contains("AI22"));
+        assert_eq!(loader.rules().gorosei.get("990o").map(|s| s.as_str()), Some("신규오로성"));
+        assert_eq!(
+            loader.rules().tracked_abilities.get("ZZ0A"),
+            Some(&("A0ZZ".to_string(), "신규어빌".to_string()))
+        );
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn test_clear_tracker_victory_custom_map_data_and_persistence() {
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -350,7 +438,6 @@ mod tests {
         let cmd_dir = root.join("CustomMapData");
         fs::create_dir_all(cmd_dir.join("ORD")).unwrap();
 
-        // Pre-existing file must NOT trigger a false clear
         fs::write(cmd_dir.join("ORD/old.txt"), "old save data\n").unwrap();
 
         let mut tracker = ClearTracker::new(clears_path.clone(), cmd_dir.clone());
@@ -374,20 +461,16 @@ mod tests {
             ..Snapshot::default()
         };
 
-        // Normal in-game poll (NEUTRAL) -> no clear yet
         assert!(tracker.observe(&snap).is_none());
         assert_eq!(tracker.total_count(), 0);
 
-        // Victory transition (NEUTRAL 3 -> VICTORY 0) -> auto-saved!
         snap.local_player_game_result = clears::PLAYER_GAME_RESULT_VICTORY;
         let ev1 = tracker.observe(&snap).expect("expected memory_victory clear");
         assert_eq!(ev1.total_count, 1);
 
-        // Repeated VICTORY polls in same match must not duplicate
         assert!(tracker.observe(&snap).is_none());
         assert_eq!(tracker.total_count(), 1);
 
-        // New CustomMapData save file written right after victory -> merges into same match record!
         thread::sleep(Duration::from_millis(1250));
         fs::write(
             cmd_dir.join("ORD/clear_save.txt"),
@@ -397,7 +480,6 @@ mod tests {
         let ev2 = tracker.observe(&snap).expect("expected custom_map_data merge");
         assert_eq!(ev2.total_count, 1);
 
-        // Reload from disk and verify lossless JSON round-trip
         let reloaded = clears::load_records(&clears_path);
         assert_eq!(reloaded.len(), 1);
         assert_eq!(reloaded[0].session_id, "sess-clear-1");
@@ -412,7 +494,6 @@ mod tests {
         assert_eq!(reloaded[0].save_file.as_deref(), Some("ORD/clear_save.txt"));
         assert_eq!(reloaded[0].save_snippet.as_deref(), Some("-load ABCD-1234-CLEAR"));
 
-        // Manual backup save for a second match
         let snap2 = Snapshot {
             in_game: true,
             local_player_id: 2,
