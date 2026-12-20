@@ -8,12 +8,14 @@ const OBJC_SOURCES: &[&str] = &[
     "src/menubar.m",
     "src/menubar_overlay.m",
     "src/menubar_clears.m",
+    "src/clear_history.m",
     "src/menubar_chat.m",
     "src/menubar_login.m",
 ];
 
 fn main() {
     println!("cargo:rerun-if-changed=src/menubar_internal.h");
+    println!("cargo:rerun-if-changed=src/clear_history.h");
     for src in C_SOURCES.iter().chain(OBJC_SOURCES) {
         println!("cargo:rerun-if-changed={}", src);
     }
@@ -25,6 +27,12 @@ fn main() {
         env::var("CARGO_PKG_VERSION").expect("CARGO_PKG_VERSION not set")
     );
 
+    // clang defaults to the build host even when Cargo is cross-compiling.
+    let arch = match env::var("CARGO_CFG_TARGET_ARCH").unwrap().as_str() {
+        "aarch64" => "arm64",
+        "x86_64" => "x86_64",
+        other => panic!("unsupported macOS architecture: {other}"),
+    };
     let mut objects = Vec::new();
     for (src, is_objc) in C_SOURCES
         .iter()
@@ -38,7 +46,14 @@ fn main() {
             .into_owned();
         let obj = out_dir.join(format!("{}.o", stem));
         let mut cmd = Command::new("clang");
-        cmd.args(["-O2", "-Wall", "-Werror", "-mmacosx-version-min=14.0"]);
+        cmd.args([
+            "-arch",
+            arch,
+            "-O2",
+            "-Wall",
+            "-Werror",
+            "-mmacosx-version-min=14.0",
+        ]);
         if is_objc {
             cmd.arg("-fobjc-arc");
             cmd.arg(&version_define);
@@ -62,8 +77,10 @@ fn main() {
     assert!(st.success(), "ar failed");
 
     println!("cargo:rustc-link-search=native={}", out_dir.display());
-    println!("cargo:rustc-link-lib=static=macos_bridge");
+    // Overlay and Clears only define Objective-C categories. No C symbol pulls them in.
+    println!("cargo:rustc-link-lib=static:+whole-archive=macos_bridge");
     println!("cargo:rustc-link-lib=framework=Cocoa");
+    println!("cargo:rustc-link-lib=framework=UniformTypeIdentifiers");
     println!("cargo:rustc-link-lib=framework=ApplicationServices");
     println!("cargo:rustc-link-lib=framework=WebKit");
     println!("cargo:rustc-link-lib=framework=Carbon");

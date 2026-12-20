@@ -1,5 +1,7 @@
 # ordr_helper_mac
 
+**[최신 macOS 앱 바로 다운로드 (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/latest/download/ordr_helper_mac.zip)** · macOS 14 이상 · Apple Silicon 및 Intel 공용
+
 **macOS용 초경량 원랜디(ORDR) 실시간 조합도우미 브릿지** (Zero-crate Rust + 최소한의 C/Objective-C macOS 메뉴바 앱)
 
 Windows 전용인 공식 `tmo.gg` 데스크톱 로컬 브릿지 프로토콜(`http://127.0.0.1:25625`)과 호환되도록 **독립적으로 작성한 오픈소스(MIT)** 프로젝트입니다. macOS에서 워크래프트 III(Reforged) 원랜디를 플레이할 때 `https://tmo.gg/g/ord/build-helper` 웹과 실시간으로 유닛·기록지침·변질 밴·⚒ 조합 명령어를 연동해 줍니다.
@@ -15,7 +17,7 @@ Windows 전용인 공식 `tmo.gg` 데스크톱 로컬 브릿지 프로토콜(`ht
 ## 주요 기능
 
 - **초경량 네이티브 미니 GUI & 메뉴바 앱 (`src/menubar.m`)**
-  - 외부 의존성 0개 (Zero-crate Rust), 최종 바이너리 약 500 KB (Electron/Chromium 번들 없음).
+  - 외부 의존성 0개 (Zero-crate Rust), Universal 2 실행 파일 약 1.2 MB (Electron/Chromium 번들 없음).
   - 앱 실행 시 다크/라이트 모드 자동 적응 미니 상태창이 열리며, 창을 닫아도 상단 메뉴바(`○ ORDR` / `● N기`)에서 백그라운드로 계속 동작합니다.
 - **온디맨드 `WKWebView` 반투명 오버레이 & 전역 단축키 (`src/menubar.m`)**
   - 상태창/메뉴바 또는 전역 단축키 **`⌥⌘O`** 로 macOS 내장 `WKWebView`를 온디맨드 생성해 워3 창 위에 항상 위(`Always on Top`)로 띄웁니다. 오버레이를 닫으면 `WKWebView`를 즉시 해제해 추가 메모리 0 MB로 되돌립니다.
@@ -36,13 +38,17 @@ Windows 전용인 공식 `tmo.gg` 데스크톱 로컬 브릿지 프로토콜(`ht
   - 보안: `Host`는 `127.0.0.1` / `localhost` / `[::1]`과 **정확히 일치**할 때만 허용하고(DNS 리바인딩 차단), Origin은 `https://tmo.gg` / `https://www.tmo.gg`만 허용합니다. 클립보드·키 입력이 일어나는 `postchat`은 **TMO.GG Origin이 있는 요청만** 처리하므로, 다른 웹사이트의 `<img>` 태그 등으로는 실행되지 않습니다. 읽기 전용 엔드포인트(`/status`, `/datas`)는 로컬 도구용으로 Origin 없이도 응답합니다.
   - **기본 모드 (OFF · 권한 불필요)**: 웹에서 ⚒ 버튼 클릭 시 조합 명령어(예: `레베카조합`)를 클립보드에 자동 복사합니다. 워3 채팅창에서 `Enter` → `Ctrl+V` → `Enter`로 바로 붙여넣기 할 수 있습니다.
   - **선택 토글 (`⚒ 채팅 자동 입력` ON)**: 메뉴바에서 켜고 macOS `손쉬운 사용(Accessibility)` 권한을 허용하면, ⚒ 클릭 시 클립보드 복사 → 워3 창 활성화 확인 → `Enter` → `Ctrl+V` → `Enter`까지 자동 입력하고, 입력이 끝나면 **원래 클립보드 내용을 복원**합니다(그 사이 다른 것을 복사했다면 덮어쓰지 않음). 권한이 없거나 워3 창 전환에 실패하면 키를 보내지 않고 클립보드 복사로 안전하게 폴백합니다.
-- **자동 클리어 기록 & 통계 뷰어 (`src/clears.rs`, `src/menubar.m`)**
+- **자동 클리어 기록 & 통계 뷰어 (`src/clears.rs`, `src/menubar_clears.m`)**
   - 저장 경로: `~/Library/Application Support/ordr_helper_mac/clears.json`
   - **이중 자동 감지**: ① 워3 메모리 내 플레이어 승리 판정(`PLAYER_GAME_RESULT_NEUTRAL(3) → VICTORY(0)`) 동적 감지 + ② `CustomMapData` 세이브 파일 감지를 결합해, 클리어 시 플레이 시간·보유 유닛·기록지침·오로성·변질 밴·세이브 스니펫을 자동 기록합니다(한 판당 중복 방지).
   - **오탐 방지**: 게임 중 `-save`처럼 승리 없이 저장된 세이브는 클리어로 기록하지 않습니다. 승리 직전 60초 안의 세이브나 승리 후 세이브만 해당 클리어에 붙고, 승리가 감지되지 않은 경우에는 원랜디 게임이 **끝난 뒤** 새로 저장된 세이브만 클리어로 인정합니다.
   - 게임 도중에 앱을 켠 판은 플레이 시간이 일부만 측정되므로 `≥12:34`처럼 표시하고 최단/평균 통계에서 제외합니다.
   - `clears.json`이 500건을 넘으면 오래된 기록을 `clears_archive.json`으로 옮깁니다(삭제 없음, 통계 창은 두 파일을 합쳐 표시).
   - 앱 내 **`기록 · 통계 보기`** 창에서 총 클리어 수·최단/평균 클리어 타임·전체 기록 표·세이브코드 1클릭 복사를 지원합니다.
+  - **v0.4.0 기록 검색** — 유닛 코드, 기록지침, 오로성, 어빌리티, 진화체, 변질 밴, 감지 방식 또는 날짜(`YYYY-MM-DD`)로 검색합니다. 전체 기간·오늘·최근 7일·최근 30일 중 하나를 선택하고 세이브 코드가 있는 판만 볼 수도 있습니다. 기간은 Mac의 현지 날짜 기준이며 오늘을 포함합니다.
+  - 행을 선택하면 아래에서 해당 판의 유닛별 수량과 상세 조합을 확인할 수 있습니다. 상단의 횟수·최단·평균은 화면에 표시된 기록만 집계합니다.
+  - **CSV 내보내기**로 현재 결과를 UTF-8 CSV로 저장합니다. 시간은 초 단위이며 부분 측정 여부를 따로 표시합니다. 세이브 코드, 파일 경로, 세션 ID는 제외합니다.
+  - 기본 기록 파일의 JSON을 읽을 수 없으면 원본을 보호하기 위해 저장을 중단합니다. 파일을 백업한 뒤 올바른 JSON 배열로 복구하고 현재 판을 수동 저장하세요. 보관 파일만 읽을 수 없는 경우 새 기록은 `clears.json`에 계속 쌓입니다.
 - **Mac 로그인 시 자동 실행 (`src/menubar.m`)**
   - 메뉴바·상태창 **`Mac 로그인 시 자동 실행`** 토글로 앱 번들에 포함된 LaunchAgent(`Contents/Library/LaunchAgents/com.ordrhelper.mac.agent.plist`, `--background`)를 macOS `SMAppService`로 등록/해제합니다. 앱을 다른 폴더로 옮겨도 동작하며 `시스템 설정 → 일반 → 로그인 항목`에 표시됩니다. 승인이 필요하면 시스템 설정을 열어 줍니다.
   - 이전 버전이 만든 `~/Library/LaunchAgents/com.ordrhelper.mac.plist`는 첫 실행 시 자동으로 새 방식으로 옮겨집니다. `SMAppService` 등록에 실패하는 환경에서는 이전 방식으로 폴백합니다.
@@ -60,13 +66,18 @@ Windows 전용인 공식 `tmo.gg` 데스크톱 로컬 브릿지 프로토콜(`ht
 
 ```bash
 # 1. 유닛 테스트 실행 (설치된 Warcraft III가 있으면 동적 스캐너도 자동 검증)
-cargo test --release -- --nocapture
+cargo test --locked --release -- --nocapture
+sh tests/history.sh
 
 # 2. macOS 메뉴바 앱 번들 빌드 (기본 출력: ~/Downloads/ordr_helper_mac.app)
 sh bundle.sh
 
 # 원하는 경로에 빌드하려면:
 sh bundle.sh /Applications/ordr_helper_mac.app
+
+# 배포용 Universal 2 빌드 (rustup의 cargo와 rustc 사용)
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+UNIVERSAL=1 sh bundle.sh dist/ordr_helper_mac.app
 
 # 3. 오프셋 동적 스캔 단독 확인
 target/release/ordr-helper-mac --scan
@@ -102,6 +113,7 @@ ordr-helper-mac/
 ├── bundle.sh          # .app 번들 생성 및 ad-hoc 서명 스크립트
 ├── macos/             # 앱 번들에 들어가는 로그인 항목 LaunchAgent plist
 ├── .github/workflows/ # CI (macOS 빌드·테스트·스모크 테스트) / 태그 릴리스
+├── tests/             # AppKit 기록 창, 검색·통계 및 CSV 회귀 테스트
 ├── LICENSE            # MIT License
 └── src/
     ├── main.rs        # 엔트리포인트, 폴링 루프 (각 모듈 테스트는 모듈 안 #[cfg(test)])
@@ -115,6 +127,7 @@ ordr-helper-mac/
     ├── menubar_internal.h # Objective-C 공용 선언 (컨트롤러 인터페이스·상수·헬퍼)
     ├── menubar.m          # Cocoa 메뉴바·미니 GUI·전역 단축키·퀵 명령어·설정·FFI
     ├── menubar_overlay.m  # 온디맨드 WKWebView 오버레이
+    ├── clear_history.h/.m # 기록 파일 읽기, 검색 및 CSV 내보내기
     ├── menubar_clears.m   # 클리어 기록 & 통계 창
     ├── menubar_chat.m     # ⚒ 클립보드 복사·워3 자동 입력·클립보드 복원
     └── menubar_login.m    # 로그인 시 자동 실행 (SMAppService + 레거시 폴백)

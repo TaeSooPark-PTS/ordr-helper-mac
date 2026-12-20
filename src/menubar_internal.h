@@ -10,6 +10,7 @@
 #import <Carbon/Carbon.h>
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
+#import "clear_history.h"
 
 #ifndef ORDR_VERSION
 #define ORDR_VERSION "dev"
@@ -103,7 +104,15 @@ BOOL set_login_item_enabled(BOOL enabled, BOOL interactive);
 @property (strong) NSTextField *statFastestVal;
 @property (strong) NSTextField *statAvgVal;
 @property (strong) NSTextField *clearsFeedbackLabel;
-@property (strong) NSArray<NSDictionary *> *clearRows;
+@property (strong) NSArray<ORDRClear *> *allClears;
+@property (strong) NSArray<ORDRClear *> *clearRows;
+@property (strong) NSSearchField *clearSearch;
+@property (strong) NSPopUpButton *clearPeriod;
+@property (strong) NSButton *clearSaveOnly;
+@property (strong) NSButton *clearExport;
+@property (strong) NSTextView *clearDetails;
+@property (strong) NSTextField *clearCount;
+@property (assign) BOOL historyIncomplete;
 
 // Carbon Global HotKeys (zero extra permissions required)
 @property (assign) EventHandlerRef hotKeyHandler;
@@ -155,6 +164,8 @@ BOOL set_login_item_enabled(BOOL enabled, BOOL interactive);
 - (void)showClearsWindow:(id)sender;
 - (void)refreshClearsAction:(id)sender;
 - (void)reloadClearsWindowData;
+- (void)filterClears:(id)sender;
+- (void)exportClears:(id)sender;
 - (void)copySelectedClear:(id)sender;
 - (void)openClearsLog:(id)sender;
 @end

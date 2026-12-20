@@ -70,6 +70,8 @@ pub struct ClearTracker {
     custom_map_data_dir: PathBuf,
     records: Vec<ClearRecord>,
     archived_count: usize,
+    storage_warning: Option<&'static str>,
+    archive_unavailable: bool,
     max_active_records: usize,
     keep_active_records: usize,
 
@@ -101,16 +103,19 @@ impl ClearTracker {
     }
 
     pub fn new(clears_path: PathBuf, custom_map_data_dir: PathBuf) -> Self {
-        let records = load_records(&clears_path);
+        let records = read_records(&clears_path);
         let archive_path = archive_path_for(&clears_path);
-        let archived_count = load_records(&archive_path).len();
+        let archive = read_records(&archive_path);
+        let storage_warning = records.is_err().then_some("clears.json 읽기 실패 · 원본 보호 중");
         let baseline_files = snapshot_dir_files(&custom_map_data_dir, 3);
         Self {
             clears_path,
             archive_path,
             custom_map_data_dir,
-            records,
-            archived_count,
+            records: records.unwrap_or_default(),
+            archive_unavailable: archive.is_err(),
+            archived_count: archive.unwrap_or_default().len(),
+            storage_warning,
             max_active_records: DEFAULT_MAX_ACTIVE_RECORDS,
             keep_active_records: DEFAULT_KEEP_ACTIVE_RECORDS,
             active_session: String::new(),
@@ -140,6 +145,12 @@ impl ClearTracker {
     }
 
     pub fn latest_summary(&self) -> String {
+        if let Some(warning) = self.storage_warning {
+            return format!("클리어 기록: {warning}");
+        }
+        if self.archive_unavailable {
+            return "클리어 기록: 보관 파일 오류 · 새 기록은 clears.json에 유지".into();
+        }
         if let Some(last) = self.records.last() {
             let src = match last.trigger.as_str() {
                 "memory_victory" => "승리감지",
@@ -342,7 +353,7 @@ impl ClearTracker {
         };
 
         self.upsert_record(&candidate, "manual", None, None, Instant::now())
-            .ok_or_else(|| "클리어 기록 파일 저장에 실패했습니다.".into())
+            .ok_or_else(|| self.storage_warning.unwrap_or("클리어 기록 파일 저장에 실패했습니다.").into())
     }
 
     fn poll_custom_map_data_change(&mut self) -> Option<ChangedSave> {
@@ -382,6 +393,14 @@ impl ClearTracker {
         save_snippet: Option<String>,
         now: Instant,
     ) -> Option<ClearEvent> {
+        // Re-read before changing a file. An invalid or unreadable history is not an
+        // empty one, and a user may have restored it while the helper was running.
+        let Ok(records) = read_records(&self.clears_path) else {
+            self.storage_warning = Some("clears.json 읽기 실패 · 원본 보호 중");
+            return None;
+        };
+        self.records = records;
+        self.storage_warning = None;
         let now_unix = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs())
@@ -452,6 +471,7 @@ impl ClearTracker {
 
         self.archive_overflow();
         if save_records_atomic(&self.clears_path, &self.records).is_err() {
+            self.storage_warning = Some("clears.json 저장 실패");
             return None;
         }
         Some(ClearEvent {
@@ -463,15 +483,28 @@ impl ClearTracker {
     /// Keeps `clears.json` (rewritten on every clear) small by moving the oldest records into
     /// `clears_archive.json`. Nothing is deleted; the stats window reads both files.
     fn archive_overflow(&mut self) {
+        if self.records.len() <= self.max_active_records && !self.archive_unavailable {
+            return;
+        }
+        let Ok(mut archive) = read_records(&self.archive_path) else {
+            self.archive_unavailable = true;
+            return;
+        };
+        self.archive_unavailable = false;
+        self.archived_count = archive.len();
         if self.records.len() <= self.max_active_records {
             return;
         }
         let move_count = self.records.len() - self.keep_active_records.min(self.records.len());
-        let mut archive = load_records(&self.archive_path);
-        archive.extend(self.records.iter().take(move_count).cloned());
+        // A previous write may have committed the archive just before a crash.
+        if !archive.ends_with(&self.records[..move_count]) {
+            archive.extend_from_slice(&self.records[..move_count]);
+        }
         if save_records_atomic(&self.archive_path, &archive).is_ok() {
             self.records.drain(..move_count);
             self.archived_count = archive.len();
+        } else {
+            self.archive_unavailable = true;
         }
     }
 
@@ -663,11 +696,12 @@ fn push_opt_str(out: &mut String, key: &str, val: &Option<String>, comma: bool) 
     out.push('\n');
 }
 
-pub fn load_records(path: &Path) -> Vec<ClearRecord> {
-    let Ok(text) = fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    parse_records(&text).unwrap_or_default()
+fn read_records(path: &Path) -> std::io::Result<Vec<ClearRecord>> {
+    match fs::read_to_string(path) {
+        Ok(text) => parse_records(&text).ok_or_else(|| std::io::ErrorKind::InvalidData.into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e),
+    }
 }
 
 pub fn parse_records(input: &str) -> Option<Vec<ClearRecord>> {
@@ -676,7 +710,7 @@ pub fn parse_records(input: &str) -> Option<Vec<ClearRecord>> {
     };
     let mut records = Vec::with_capacity(arr.len());
     for item in arr {
-        let JsonVal::Obj(map) = item else { continue };
+        let JsonVal::Obj(map) = item else { return None };
         let get_str = |k: &str| match map.get(k) {
             Some(JsonVal::Str(s)) => Some(s.clone()),
             _ => None,
@@ -732,6 +766,10 @@ pub fn parse_records(input: &str) -> Option<Vec<ClearRecord>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn load_records(path: &Path) -> Vec<ClearRecord> {
+        read_records(path).unwrap()
+    }
 
     struct Fixture {
         root: PathBuf,
@@ -991,6 +1029,53 @@ mod tests {
         let reopened = fx.tracker();
         assert_eq!(reopened.total_count(), 6);
         assert!(reopened.latest_summary().contains("총 6회"));
+    }
+
+    #[test]
+    fn unreadable_history_is_preserved_until_repaired() {
+        let fx = Fixture::new("bad-active");
+        let mut tracker = fx.tracker();
+        let snap = ordr_snap("new");
+        for invalid in ["[", "{}", "[null]"] {
+            fs::write(&fx.clears_path, invalid).unwrap();
+            assert!(tracker.record_manual(&snap).is_err());
+            assert!(tracker.latest_summary().contains("원본 보호"));
+            assert_eq!(fs::read_to_string(&fx.clears_path).unwrap(), invalid);
+        }
+        fs::write(&fx.clears_path, r#"[{"session_id":"restored"}]"#).unwrap();
+        tracker.record_manual(&snap).unwrap();
+        assert_eq!(tracker.total_count(), 2);
+        assert_eq!(load_records(&fx.clears_path)[0].session_id, "restored");
+    }
+
+    #[test]
+    fn malformed_archive_keeps_overflow_in_active_history() {
+        let fx = Fixture::new("bad-archive");
+        let archive = archive_path_for(&fx.clears_path);
+        fs::write(&archive, "[").unwrap();
+        let mut tracker = fx.tracker();
+        tracker.set_archive_limits(1, 1);
+        tracker.record_manual(&ordr_snap("one")).unwrap();
+        tracker.record_manual(&ordr_snap("two")).unwrap();
+        assert_eq!(fs::read_to_string(&archive).unwrap(), "[");
+        assert_eq!(load_records(&fx.clears_path).len(), 2);
+        fs::write(&archive, "[]").unwrap();
+        tracker.record_manual(&ordr_snap("two")).unwrap();
+        assert_eq!(load_records(&archive)[0].session_id, "one");
+        assert_eq!(tracker.total_count(), 2);
+    }
+
+    #[test]
+    fn interrupted_archive_move_is_not_appended_twice() {
+        let fx = Fixture::new("archive-retry");
+        let mut tracker = fx.tracker();
+        tracker.record_manual(&ordr_snap("one")).unwrap();
+        let archive = archive_path_for(&fx.clears_path);
+        fs::copy(&fx.clears_path, &archive).unwrap();
+        tracker.set_archive_limits(1, 1);
+        tracker.record_manual(&ordr_snap("two")).unwrap();
+        assert_eq!(load_records(&archive).len(), 1);
+        assert_eq!(tracker.total_count(), 2);
     }
 
     #[test]
