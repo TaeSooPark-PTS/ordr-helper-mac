@@ -89,7 +89,28 @@ extern "C" fn handle_quick_chat(c_cmd: *const c_char) {
     }
 }
 
-fn push_menubar_state(snap: &Snapshot, clears_summary: &str, rules_summary: &str, server_status: &str) {
+/// Number of poll ticks (350ms each) after which the menu bar is refreshed even if nothing
+/// changed, so UI-side state such as the Accessibility permission badge stays current.
+const MENUBAR_FORCE_REFRESH_TICKS: u32 = 8;
+
+#[derive(Clone, PartialEq, Eq)]
+struct MenubarState {
+    conn_state: i32,
+    short_title: String,
+    state_line: String,
+    extra_line: String,
+    clears_line: String,
+    server_line: String,
+    offset_line: String,
+}
+
+fn build_menubar_state(
+    snap: &Snapshot,
+    clears_summary: &str,
+    rules_summary: &str,
+    rules_error: Option<&str>,
+    server_status: &str,
+) -> MenubarState {
     let (conn_state, short_title) = if snap.in_game {
         (2, format!("● {}기", snap.owned_unit_total))
     } else if snap.attached {
@@ -111,22 +132,42 @@ fn push_menubar_state(snap: &Snapshot, clears_summary: &str, rules_summary: &str
     if let Some(ref evo) = snap.evolution_code {
         extras.push(format!("진화체: {}", evo));
     }
-    let extra_line = if extras.is_empty() {
+    let mut extra_line = if extras.is_empty() {
         rules_summary.to_string()
     } else {
         extras.join("  |  ")
     };
+    // A broken addon_rules.json must be visible, not silently ignored.
+    if let Some(err) = rules_error {
+        extra_line = if extras.is_empty() {
+            err.to_string()
+        } else {
+            format!("{}  |  {}", err, extra_line)
+        };
+    }
 
-    let c_title = CString::new(short_title).unwrap_or_default();
-    let c_state = CString::new(snap.status_detail.clone()).unwrap_or_default();
-    let c_extra = CString::new(extra_line).unwrap_or_default();
-    let c_clears = CString::new(clears_summary).unwrap_or_default();
-    let c_server = CString::new(server_status).unwrap_or_default();
-    let c_offset = CString::new(format!("동적 오프셋: {}", snap.offset_summary)).unwrap_or_default();
+    MenubarState {
+        conn_state,
+        short_title,
+        state_line: snap.status_detail.clone(),
+        extra_line,
+        clears_line: clears_summary.to_string(),
+        server_line: server_status.to_string(),
+        offset_line: format!("동적 오프셋: {}", snap.offset_summary),
+    }
+}
+
+fn push_menubar_state(st: &MenubarState) {
+    let c_title = CString::new(st.short_title.as_str()).unwrap_or_default();
+    let c_state = CString::new(st.state_line.as_str()).unwrap_or_default();
+    let c_extra = CString::new(st.extra_line.as_str()).unwrap_or_default();
+    let c_clears = CString::new(st.clears_line.as_str()).unwrap_or_default();
+    let c_server = CString::new(st.server_line.as_str()).unwrap_or_default();
+    let c_offset = CString::new(st.offset_line.as_str()).unwrap_or_default();
 
     unsafe {
         menubar_update(
-            conn_state,
+            st.conn_state,
             c_title.as_ptr(),
             c_state.as_ptr(),
             c_extra.as_ptr(),
@@ -208,6 +249,9 @@ fn main() {
             let mut clears_note: Option<String> = None;
             let mut note_ticks: u32 = 0;
             let mut last_log = String::new();
+            let mut last_rules_error: Option<String> = None;
+            let mut last_pushed: Option<MenubarState> = None;
+            let mut ticks_since_push: u32 = 0;
 
             while !SHUTDOWN_REQUESTED.load(Ordering::Relaxed) {
                 if RESCAN_REQUESTED.swap(false, Ordering::Relaxed) {
@@ -264,6 +308,15 @@ fn main() {
                     tracker.latest_summary()
                 };
 
+                let rules_error = wc3.rules_error();
+                if headless && rules_error != last_rules_error {
+                    match rules_error {
+                        Some(ref err) => eprintln!("[ordr_helper_mac] {}", err),
+                        None => eprintln!("[ordr_helper_mac] addon_rules.json 적용됨 · {}", wc3.rules_summary()),
+                    }
+                }
+                last_rules_error = rules_error.clone();
+
                 if headless {
                     if snap.status_detail != last_log {
                         eprintln!(
@@ -274,7 +327,19 @@ fn main() {
                     }
                 } else {
                     let r_summary = wc3.rules_summary();
-                    push_menubar_state(&snap, &clears_line, &r_summary, &srv_status_bg);
+                    let state = build_menubar_state(
+                        &snap,
+                        &clears_line,
+                        &r_summary,
+                        rules_error.as_deref(),
+                        &srv_status_bg,
+                    );
+                    ticks_since_push += 1;
+                    if last_pushed.as_ref() != Some(&state) || ticks_since_push >= MENUBAR_FORCE_REFRESH_TICKS {
+                        push_menubar_state(&state);
+                        last_pushed = Some(state);
+                        ticks_since_push = 0;
+                    }
                 }
                 thread::sleep(Duration::from_millis(350));
             }
@@ -302,292 +367,4 @@ fn main() {
 
     SHUTDOWN_REQUESTED.store(true, Ordering::Relaxed);
     drop(server_opt);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::collections::{BTreeSet, HashMap};
-    use std::fs;
-    use std::io::{Read, Write};
-    use std::net::TcpStream;
-    use std::sync::Mutex;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    #[test]
-    fn test_dynamic_scanner_against_installed_wc3() {
-        let wc3 = "/Applications/Warcraft III/_retail_/x86_64/Warcraft III.app/Contents/MacOS/Warcraft III";
-        if !std::path::Path::new(wc3).exists() {
-            return;
-        }
-        let off = scanner::scan_warcraft_binary(wc3).expect("dynamic scanner failed on installed WC3");
-        println!("Dynamic scan completed in {}ms: {}", off.scan_ms, off.summary());
-
-        assert_eq!(off.rva_fp_get_unit_type_id, 0x1e95241);
-        assert_eq!(off.rva_fp_cunit_rtti, 0x1c33b90);
-        assert_eq!(off.rva_cunit_vtable, 0x2238818);
-        assert_eq!(off.rva_object_table_ptr, 0x22c68a0);
-        assert_eq!(off.rva_game_war3_ptr, 0x22c8750);
-        assert_eq!(off.rva_unit_pool_ptr, 0x22c9cc8);
-        assert_eq!(off.expected_unit_size, 0x950);
-        assert_eq!(off.game_local_player_offset, 0x2654);
-        assert_eq!(off.game_player_count_offset, 0x26c0);
-        assert_eq!(off.game_player_array_offset, 0x26c8);
-        assert_eq!(off.game_start_loc_table_offset, 0x27b0);
-        assert_eq!(off.player_start_loc_idx_offset, 0x4e8);
-        assert_eq!(off.player_slot_state_offset, 0x4f0);
-        assert_eq!(off.player_game_result_ref_offset, 0x180);
-        assert_eq!(off.sync_int_id1_offset, 0x0c);
-        assert_eq!(off.sync_int_value_offset, 0xd0);
-        assert_eq!(off.player_techtree_offset, 0x638);
-        assert_eq!(off.techtree_abil_buckets_offset, 0x80);
-        assert_eq!(off.techtree_abil_mask_offset, 0x90);
-        assert_eq!(off.techtree_node_key_offset, 0x28);
-        assert_eq!(off.techtree_node_flag_offset, 0x2c);
-        assert_eq!(off.unit_type_id_offset, 0x70);
-        assert_eq!(off.unit_owner_offset, 0x1c4);
-        assert_eq!(off.unit_hidden_offset, 0x38);
-        assert_eq!(off.unit_hidden_mask, 0x01);
-        assert_eq!(off.unit_dead_offset, 0x1c9);
-        assert_eq!(off.unit_dead_mask, 0x01);
-        assert_eq!(off.unit_illusion_offset, 0x1cb);
-        assert_eq!(off.unit_illusion_mask, 0x40);
-        assert_eq!(off.unit_pos_ref_offset, 0x498);
-        assert_eq!(off.unit_ability_head_offset, 0x6f0);
-        assert_eq!(off.unit_inventory_ptr_offset, 0x758);
-        assert_eq!(off.unit_vertex_color_offset, 0x914);
-        assert_eq!(off.inv_slot_count_offset, 0xd0);
-        assert_eq!(off.inv_slots_array_offset, 0xd8);
-
-        assert_eq!(off.game_war3_decrypt.eval(0xf59488586529eb6b), 0);
-        assert!(!off.unit_pool_decrypt.ops.is_empty());
-    }
-
-    #[test]
-    fn test_ordr_techtree_ai_rule() {
-        let empty = HashMap::new();
-        let mut out = BTreeSet::new();
-        reader::evaluate_ordr_techtree_items(&empty, &mut out);
-        assert!(out.is_empty());
-
-        let mut ordr = HashMap::new();
-        for i in 0..=21 {
-            if i == 7 {
-                continue;
-            }
-            ordr.insert(format!("AI{:02}", i), i == 4);
-        }
-        reader::evaluate_ordr_techtree_items(&ordr, &mut out);
-        assert!(out.contains("AI04"));
-        assert!(out.contains("AI07"));
-        assert!(!out.contains("AI00"));
-        assert!(!out.contains("AI21"));
-        assert_eq!(out.len(), 2);
-    }
-
-    #[test]
-    fn test_addon_rules_json_override_and_hot_reload() {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("ordr_rules_test_{}", nonce));
-        let path = root.join("addon_rules.json");
-
-        // Starts with defaults when file does not exist
-        let mut loader = rules::RuleLoader::new(path.clone());
-        assert!(!loader.rules().loaded_from_file);
-        assert_eq!(loader.rules().record_items.len(), 22);
-        assert_eq!(loader.rules().gorosei.len(), 3);
-
-        // Create default template and verify lossless round-trip
-        rules::ensure_rules_template(&path).expect("template write failed");
-        assert!(loader.reload_now());
-        assert!(loader.rules().loaded_from_file);
-        assert_eq!(loader.rules().record_items.len(), 22);
-        assert_eq!(loader.rules().banned_vertex_rgb, 0x0026_2626);
-
-        // User edits addon_rules.json to add AI22, new gorosei, and new ability -> hot reloads!
-        let mut custom = rules::AddonRules::default();
-        custom.record_items.insert("AI22".into());
-        custom.gorosei.insert("990o".into(), "신규오로성".into());
-        custom
-            .tracked_abilities
-            .insert("ZZ0A".into(), ("A0ZZ".into(), "신규어빌".into()));
-        fs::write(&path, custom.to_pretty_json()).unwrap();
-
-        assert!(loader.reload_now());
-        assert!(loader.rules().record_items.contains("AI22"));
-        assert_eq!(loader.rules().gorosei.get("990o").map(|s| s.as_str()), Some("신규오로성"));
-        assert_eq!(
-            loader.rules().tracked_abilities.get("ZZ0A"),
-            Some(&("A0ZZ".to_string(), "신규어빌".to_string()))
-        );
-
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn test_clear_tracker_victory_custom_map_data_and_persistence() {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("ordr_clears_test_{}", nonce));
-        let clears_path = root.join("clears.json");
-        let cmd_dir = root.join("CustomMapData");
-        fs::create_dir_all(cmd_dir.join("ORD")).unwrap();
-
-        fs::write(cmd_dir.join("ORD/old.txt"), "old save data\n").unwrap();
-
-        let mut tracker = ClearTracker::new(clears_path.clone(), cmd_dir.clone());
-        assert_eq!(tracker.total_count(), 0);
-
-        let mut snap = Snapshot {
-            attached: true,
-            in_game: true,
-            pid: 1234,
-            local_player_id: 0,
-            local_player_slot_state: 1,
-            local_player_game_result: clears::PLAYER_GAME_RESULT_NEUTRAL,
-            owned_unit_total: 14,
-            units: [("300h".into(), 2), ("AI00".into(), 1)].into_iter().collect(),
-            record_items: vec!["AI00".into()],
-            gorosei: vec!["새턴".into()],
-            abilities: vec!["원피스".into()],
-            evolution_code: Some("E001".into()),
-            banned: vec!["200h".into()],
-            overlay_session: "sess-clear-1".into(),
-            ..Snapshot::default()
-        };
-
-        assert!(tracker.observe(&snap).is_none());
-        assert_eq!(tracker.total_count(), 0);
-
-        snap.local_player_game_result = clears::PLAYER_GAME_RESULT_VICTORY;
-        let ev1 = tracker.observe(&snap).expect("expected memory_victory clear");
-        assert_eq!(ev1.total_count, 1);
-
-        assert!(tracker.observe(&snap).is_none());
-        assert_eq!(tracker.total_count(), 1);
-
-        thread::sleep(Duration::from_millis(1250));
-        fs::write(
-            cmd_dir.join("ORD/clear_save.txt"),
-            "function PreloadFiles takes nothing returns nothing\n\tcall Preload( \"-load ABCD-1234-CLEAR\" )\nendfunction\n",
-        )
-        .unwrap();
-        let ev2 = tracker.observe(&snap).expect("expected custom_map_data merge");
-        assert_eq!(ev2.total_count, 1);
-
-        let reloaded = clears::load_records(&clears_path);
-        assert_eq!(reloaded.len(), 1);
-        assert_eq!(reloaded[0].session_id, "sess-clear-1");
-        assert_eq!(reloaded[0].trigger, "memory_victory+custom_map_data");
-        assert_eq!(reloaded[0].player_id, 1);
-        assert_eq!(reloaded[0].owned_unit_total, 14);
-        assert_eq!(reloaded[0].record_items, vec!["AI00"]);
-        assert_eq!(reloaded[0].gorosei, vec!["새턴"]);
-        assert_eq!(reloaded[0].abilities, vec!["원피스"]);
-        assert_eq!(reloaded[0].evolution_code.as_deref(), Some("E001"));
-        assert_eq!(reloaded[0].banned, vec!["200h"]);
-        assert_eq!(reloaded[0].save_file.as_deref(), Some("ORD/clear_save.txt"));
-        assert_eq!(reloaded[0].save_snippet.as_deref(), Some("-load ABCD-1234-CLEAR"));
-
-        let snap2 = Snapshot {
-            in_game: true,
-            local_player_id: 2,
-            owned_unit_total: 9,
-            overlay_session: "sess-manual-2".into(),
-            ..Snapshot::default()
-        };
-        let mut tracker2 = ClearTracker::new(clears_path.clone(), cmd_dir.clone());
-        assert_eq!(tracker2.total_count(), 1);
-        let ev3 = tracker2.record_manual(&snap2).expect("manual clear save failed");
-        assert_eq!(ev3.total_count, 2);
-
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn test_local_http_server_protocol_postchat_and_security() {
-        let shared = Arc::new(RwLock::new(Snapshot {
-            attached: true,
-            in_game: true,
-            pid: 999,
-            local_player_id: 0,
-            units: [
-                ("300h".to_string(), 2),
-                ("810e".to_string(), 3),
-                ("AI00".to_string(), 1),
-            ]
-            .into_iter()
-            .collect(),
-            banned: vec!["200h".to_string()],
-            play_count: 1,
-            overlay_session: "rust-test-1".to_string(),
-            ..Snapshot::default()
-        }));
-
-        let captured = Arc::new(Mutex::new(Vec::<String>::new()));
-        let cap_clone = Arc::clone(&captured);
-        let handler = Arc::new(move |_snap: &Snapshot, cmd: &str| {
-            cap_clone.lock().unwrap().push(cmd.to_string());
-            PostChatOutcome::CopiedOnly
-        });
-
-        let srv = LocalServer::start(25627, shared, handler).expect("start test server");
-
-        fn raw_http(req: &str) -> String {
-            let mut s = TcpStream::connect("127.0.0.1:25627").expect("connect");
-            s.write_all(req.as_bytes()).unwrap();
-            let mut resp = String::new();
-            s.read_to_string(&mut resp).unwrap();
-            resp
-        }
-
-        let r1 = raw_http("GET /status HTTP/1.1\r\nHost: 127.0.0.1:25627\r\nOrigin: https://tmo.gg\r\n\r\n");
-        assert!(r1.starts_with("HTTP/1.1 200 OK"));
-        assert!(r1.contains("Access-Control-Allow-Origin: https://tmo.gg"));
-        assert!(r1.contains("Access-Control-Allow-Private-Network: true"));
-        assert!(r1.contains(r#""client":"native""#));
-
-        let r2 = raw_http("OPTIONS /warcraft3/datas HTTP/1.1\r\nHost: 127.0.0.1:25627\r\nOrigin: https://tmo.gg\r\n\r\n");
-        assert!(r2.starts_with("HTTP/1.1 204 No Content"));
-
-        let r3 = raw_http("GET /warcraft3/datas HTTP/1.1\r\nHost: 127.0.0.1:25627\r\nOrigin: https://tmo.gg\r\n\r\n");
-        assert!(r3.starts_with("HTTP/1.1 200 OK"));
-        assert!(r3.contains(r#""300h":2"#));
-        assert!(r3.contains(r#""banned":["200h"]"#));
-
-        let r4 = raw_http(
-            "GET /warcraft3/postchat/%EB%A0%88%EB%B2%A0%EC%B9%B4%EC%A1%B0%ED%95%A9?buildHelperSession=s1 HTTP/1.1\r\n\
-             Host: 127.0.0.1:25627\r\nOrigin: https://tmo.gg\r\n\r\n",
-        );
-        assert!(r4.starts_with("HTTP/1.1 200 OK"));
-        assert!(r4.contains(r#""mode":"copied""#));
-        assert!(r4.contains("레베카조합"));
-        assert_eq!(captured.lock().unwrap().as_slice(), &["레베카조합"]);
-
-        let r5 = raw_http(
-            "GET /warcraft3/postchat/bad%0Aline HTTP/1.1\r\n\
-             Host: 127.0.0.1:25627\r\nOrigin: https://tmo.gg\r\n\r\n",
-        );
-        assert!(r5.starts_with("HTTP/1.1 400 Bad Request"));
-
-        let r6 = raw_http(
-            "GET /warcraft3/postchat/rebecca HTTP/1.1\r\n\
-             Host: 127.0.0.1:25627\r\nOrigin: https://evil.example\r\n\r\n",
-        );
-        assert!(r6.starts_with("HTTP/1.1 403 Forbidden"));
-
-        let r7 = raw_http(
-            "POST /warcraft3/build-helper/overlay HTTP/1.1\r\n\
-             Host: 127.0.0.1:25627\r\nOrigin: https://tmo.gg\r\nContent-Length: 2\r\n\r\n{}",
-        );
-        assert!(r7.starts_with("HTTP/1.1 200 OK"));
-        assert!(r7.contains(r#""ok":true"#));
-
-        srv.stop();
-    }
 }

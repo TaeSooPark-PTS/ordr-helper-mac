@@ -2,56 +2,64 @@ use std::env;
 use std::path::PathBuf;
 use std::process::Command;
 
+/// Native sources compiled into `libmacos_bridge.a` (macOS only).
+const C_SOURCES: &[&str] = &["src/machvm.c"];
+const OBJC_SOURCES: &[&str] = &[
+    "src/menubar.m",
+    "src/menubar_overlay.m",
+    "src/menubar_clears.m",
+    "src/menubar_chat.m",
+    "src/menubar_login.m",
+];
+
 fn main() {
-    println!("cargo:rerun-if-changed=src/machvm.c");
-    println!("cargo:rerun-if-changed=src/menubar.m");
+    println!("cargo:rerun-if-changed=src/menubar_internal.h");
+    for src in C_SOURCES.iter().chain(OBJC_SOURCES) {
+        println!("cargo:rerun-if-changed={}", src);
+    }
 
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR not set"));
-    let machvm_obj = out_dir.join("machvm.o");
-    let menubar_obj = out_dir.join("menubar.o");
+    // Single source of truth for the version shown in the UI: Cargo.toml.
+    let version_define = format!(
+        "-DORDR_VERSION=\"{}\"",
+        env::var("CARGO_PKG_VERSION").expect("CARGO_PKG_VERSION not set")
+    );
+
+    let mut objects = Vec::new();
+    for (src, is_objc) in C_SOURCES
+        .iter()
+        .map(|s| (*s, false))
+        .chain(OBJC_SOURCES.iter().map(|s| (*s, true)))
+    {
+        let stem = PathBuf::from(src)
+            .file_stem()
+            .expect("source has no file name")
+            .to_string_lossy()
+            .into_owned();
+        let obj = out_dir.join(format!("{}.o", stem));
+        let mut cmd = Command::new("clang");
+        cmd.args(["-O2", "-Wall", "-Werror", "-mmacosx-version-min=14.0"]);
+        if is_objc {
+            cmd.arg("-fobjc-arc");
+            cmd.arg(&version_define);
+        }
+        cmd.args(["-c", src, "-o"]).arg(&obj);
+        let status = cmd
+            .status()
+            .unwrap_or_else(|e| panic!("failed to invoke clang on {}: {}", src, e));
+        assert!(status.success(), "clang failed on {}", src);
+        objects.push(obj);
+    }
+
     let lib_path = out_dir.join("libmacos_bridge.a");
-
-    let st1 = Command::new("clang")
-        .args([
-            "-O2",
-            "-Wall",
-            "-Werror",
-            "-mmacosx-version-min=14.0",
-            "-c",
-            "src/machvm.c",
-            "-o",
-            machvm_obj.to_str().unwrap(),
-        ])
-        .status()
-        .expect("failed to invoke clang on machvm.c");
-    assert!(st1.success(), "clang failed on src/machvm.c");
-
-    let st2 = Command::new("clang")
-        .args([
-            "-O2",
-            "-fobjc-arc",
-            "-Wall",
-            "-Werror",
-            "-mmacosx-version-min=14.0",
-            "-c",
-            "src/menubar.m",
-            "-o",
-            menubar_obj.to_str().unwrap(),
-        ])
-        .status()
-        .expect("failed to invoke clang on menubar.m");
-    assert!(st2.success(), "clang failed on src/menubar.m");
-
-    let st3 = Command::new("ar")
-        .args([
-            "rcs",
-            lib_path.to_str().unwrap(),
-            machvm_obj.to_str().unwrap(),
-            menubar_obj.to_str().unwrap(),
-        ])
+    let _ = std::fs::remove_file(&lib_path);
+    let st = Command::new("ar")
+        .arg("rcs")
+        .arg(&lib_path)
+        .args(&objects)
         .status()
         .expect("failed to invoke ar");
-    assert!(st3.success(), "ar failed");
+    assert!(st.success(), "ar failed");
 
     println!("cargo:rustc-link-search=native={}", out_dir.display());
     println!("cargo:rustc-link-lib=static=macos_bridge");
@@ -59,4 +67,5 @@ fn main() {
     println!("cargo:rustc-link-lib=framework=ApplicationServices");
     println!("cargo:rustc-link-lib=framework=WebKit");
     println!("cargo:rustc-link-lib=framework=Carbon");
+    println!("cargo:rustc-link-lib=framework=ServiceManagement");
 }

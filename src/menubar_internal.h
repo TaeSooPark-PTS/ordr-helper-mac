@@ -1,0 +1,162 @@
+// Shared declarations for the macOS menu bar UI, split across:
+//   menubar.m          core controller: status menu, mini window, quick commands, settings, FFI
+//   menubar_overlay.m  on-demand WKWebView overlay (category Overlay)
+//   menubar_clears.m   clear history & stats window (category Clears)
+//   menubar_chat.m     ⚒ postchat: clipboard + optional auto-typing into Warcraft III
+//   menubar_login.m    "launch at login" (SMAppService with legacy LaunchAgent fallback)
+#pragma once
+
+#import <ApplicationServices/ApplicationServices.h>
+#import <Carbon/Carbon.h>
+#import <Cocoa/Cocoa.h>
+#import <WebKit/WebKit.h>
+
+#ifndef ORDR_VERSION
+#define ORDR_VERSION "dev"
+#endif
+
+typedef void (*VoidCallback)(void);
+typedef void (*BoolCallback)(int32_t);
+typedef void (*StrCallback)(const char *);
+
+// Rust callbacks (set once in menubar_run, defined in menubar.m)
+extern VoidCallback g_on_rescan;
+extern VoidCallback g_on_quit;
+extern BoolCallback g_on_autochat_changed;
+extern VoidCallback g_on_manual_clear;
+extern StrCallback g_on_quick_chat;
+extern VoidCallback g_on_open_rules;
+
+// Shared constants (defined in menubar.m)
+extern NSString *const kTmoHelperURL;
+extern NSString *const kAutoChatPrefKey;
+extern NSString *const kOverlayAlphaPrefKey;
+extern NSString *const kOverlayFramePrefKey;
+extern NSString *const kQuickCmdsPrefKey;
+extern NSString *const kAppSupportRelDir;
+extern NSString *const kClearsRelPath;
+extern NSString *const kClearsArchiveRelPath;
+
+// UI helpers (menubar.m)
+NSTextField *make_label(NSRect frame, NSString *text, NSFont *font, NSColor *color);
+NSView *make_card(NSRect frame);
+NSButton *make_button(NSRect frame, NSString *title, id target, SEL action);
+
+// Login item (menubar_login.m)
+BOOL is_login_item_installed(void);
+BOOL login_item_requires_approval(void);
+/// `interactive`: the user toggled the setting (may open System Settings for approval).
+BOOL set_login_item_enabled(BOOL enabled, BOOL interactive);
+
+@interface OrdrFlippedView : NSView
+@end
+
+@interface OrdrMenuController : NSObject <NSApplicationDelegate, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate>
+// Menu bar items
+@property (strong) NSStatusItem *statusItem;
+@property (strong) NSMenuItem *overlayToggleMenuItem;
+@property (strong) NSMenuItem *overlayClickThroughMenuItem;
+@property (strong) NSMenuItem *stateLine;
+@property (strong) NSMenuItem *extraLine;
+@property (strong) NSMenuItem *clearsLine;
+@property (strong) NSMenuItem *postchatLine;
+@property (strong) NSMenuItem *serverLine;
+@property (strong) NSMenuItem *offsetLine;
+@property (strong) NSMenuItem *autoChatItem;
+@property (strong) NSMenuItem *loginItem;
+
+// Mini GUI window & controls
+@property (strong) NSWindow *panelWindow;
+@property (strong) NSTextField *winDotLabel;
+@property (strong) NSTextField *winBadgeLabel;
+@property (strong) NSTextField *winStateLabel;
+@property (strong) NSTextField *winExtraLabel;
+@property (strong) NSTextField *winServerLabel;
+@property (strong) NSTextField *winOffsetLabel;
+@property (strong) NSButton *winOverlayBtn;
+@property (strong) NSSlider *winOverlayAlphaSlider;
+@property (strong) NSTextField *winOverlayAlphaLabel;
+@property (strong) NSButton *winOverlayClickThroughCheck;
+@property (strong) NSView *winQuickBarContainer;
+@property (strong) NSButton *winAutoChatCheck;
+@property (strong) NSTextField *winAutoChatSubLabel;
+@property (strong) NSTextField *winPostchatLabel;
+@property (strong) NSButton *winLoginCheck;
+@property (strong) NSTextField *winClearsLabel;
+
+// On-demand floating WKWebView overlay (nil when closed -> 0 MB extra RAM)
+@property (strong) NSPanel *overlayPanel;
+@property (strong) WKWebView *overlayWebView;
+@property (strong) NSSlider *overlayBarSlider;
+@property (strong) NSTextField *overlayBarAlphaLabel;
+@property (strong) NSView *overlayQuickBarContainer;
+@property (assign) double overlayAlpha;
+@property (assign) BOOL overlayClickThrough;
+
+// Quick commands
+@property (strong) NSArray<NSString *> *quickCommands;
+
+// Clear History & Stats Window
+@property (strong) NSWindow *clearsWindow;
+@property (strong) NSTableView *clearsTable;
+@property (strong) NSTextField *statTotalVal;
+@property (strong) NSTextField *statFastestVal;
+@property (strong) NSTextField *statAvgVal;
+@property (strong) NSTextField *clearsFeedbackLabel;
+@property (strong) NSArray<NSDictionary *> *clearRows;
+
+// Carbon Global HotKeys (zero extra permissions required)
+@property (assign) EventHandlerRef hotKeyHandler;
+@property (assign) EventHotKeyRef hotKeyOverlayRef;
+@property (assign) EventHotKeyRef hotKeyClickThroughRef;
+
+// Core (menubar.m)
+- (void)registerGlobalHotKeys;
+- (void)unregisterGlobalHotKeys;
+- (void)handleHotKeyId:(UInt32)hkId;
+- (void)buildStatusBarMenu;
+- (void)buildMiniWindow;
+- (void)populateQuickButtonsInContainer:(NSView *)container height:(CGFloat)h;
+- (void)rebuildQuickCommandButtons;
+- (void)quickCommandClicked:(id)sender;
+- (void)editQuickCommands:(id)sender;
+- (void)showWindow:(id)sender;
+- (void)applyAutoChatState:(BOOL)enabled notifyRust:(BOOL)notify;
+- (void)applyLoginItemState:(BOOL)enabled;
+- (void)setAutoChatEnabled:(BOOL)next;
+- (void)toggleAutoChat:(id)sender;
+- (void)toggleAutoChatFromWindow:(id)sender;
+- (void)setLoginItemEnabledUI:(BOOL)next;
+- (void)toggleLoginItem:(id)sender;
+- (void)toggleLoginItemFromWindow:(id)sender;
+- (void)setPostchatText:(NSString *)text;
+- (void)openAccessibilitySettings:(id)sender;
+- (void)openTmoHelper:(id)sender;
+- (void)triggerOpenRules:(id)sender;
+- (void)triggerManualClear:(id)sender;
+- (void)openMapsFolder:(id)sender;
+- (void)triggerRescan:(id)sender;
+- (void)quitApp:(id)sender;
+@end
+
+@interface OrdrMenuController (Overlay)
+- (void)openOverlay;
+- (void)destroyOverlay;
+- (void)syncOverlayControls;
+- (void)toggleOverlay:(id)sender;
+- (void)overlayAlphaChanged:(id)sender;
+- (void)toggleOverlayClickThrough:(id)sender;
+- (void)toggleOverlayClickThroughFromWindow:(id)sender;
+- (void)reloadOverlay:(id)sender;
+@end
+
+@interface OrdrMenuController (Clears)
+- (void)buildClearsWindowIfNeeded;
+- (void)showClearsWindow:(id)sender;
+- (void)refreshClearsAction:(id)sender;
+- (void)reloadClearsWindowData;
+- (void)copySelectedClear:(id)sender;
+- (void)openClearsLog:(id)sender;
+@end
+
+extern OrdrMenuController *g_controller;
