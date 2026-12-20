@@ -1,5 +1,6 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <Cocoa/Cocoa.h>
+#import <WebKit/WebKit.h>
 
 typedef void (*VoidCallback)(void);
 typedef void (*BoolCallback)(int32_t);
@@ -13,7 +14,10 @@ static BOOL g_open_window_on_launch = YES;
 static const CGKeyCode kKeyReturn = 0x24;
 static const CGKeyCode kKeyAnsiV = 0x09;
 
+static NSString *const kTmoHelperURL = @"https://tmo.gg/g/ord/build-helper";
 static NSString *const kAutoChatPrefKey = @"ORDRHelperAutoChatEnabled";
+static NSString *const kOverlayAlphaPrefKey = @"ORDRHelperOverlayAlpha";
+static NSString *const kOverlayFramePrefKey = @"ORDRHelperOverlayFrame";
 static NSString *const kLaunchAgentLabel = @"com.ordrhelper.mac";
 static NSString *const kLaunchAgentRelPath = @"Library/LaunchAgents/com.ordrhelper.mac.plist";
 static NSString *const kLegacyLaunchAgentRelPath = @"Library/LaunchAgents/gg.tmo.mac.plist";
@@ -87,6 +91,34 @@ static BOOL set_login_item_enabled(BOOL enabled) {
     return [xmlData writeToFile:plistPath atomically:YES];
 }
 
+static double load_saved_overlay_alpha(void) {
+    NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+    if ([ud objectForKey:kOverlayAlphaPrefKey] == nil) {
+        return 0.90;
+    }
+    double v = [ud doubleForKey:kOverlayAlphaPrefKey];
+    if (v < 0.40) v = 0.40;
+    if (v > 1.00) v = 1.00;
+    return v;
+}
+
+static NSRect load_saved_overlay_frame(void) {
+    NSString *saved = [[NSUserDefaults standardUserDefaults] stringForKey:kOverlayFramePrefKey];
+    if (saved && saved.length > 0) {
+        NSRect r = NSRectFromString(saved);
+        if (r.size.width >= 340 && r.size.height >= 320) {
+            return r;
+        }
+    }
+    NSScreen *screen = [NSScreen mainScreen];
+    NSRect vis = screen ? screen.visibleFrame : NSMakeRect(0, 0, 1440, 900);
+    CGFloat w = 460.0;
+    CGFloat h = MIN(680.0, vis.size.height - 40.0);
+    CGFloat x = NSMaxX(vis) - w - 18.0;
+    CGFloat y = NSMaxY(vis) - h - 18.0;
+    return NSMakeRect(x, y, w, h);
+}
+
 // MARK: - Native Flipped Card Helpers
 
 @interface OrdrFlippedView : NSView
@@ -137,11 +169,13 @@ static NSButton *make_button(NSRect frame, NSString *title, id target, SEL actio
     return btn;
 }
 
-// MARK: - Menu Bar + Native Mini Window Controller
+// MARK: - Menu Bar + Native Mini Window + On-Demand WKWebView Overlay Controller
 
 @interface OrdrMenuController : NSObject <NSApplicationDelegate, NSWindowDelegate>
 // Menu bar items
 @property (strong) NSStatusItem *statusItem;
+@property (strong) NSMenuItem *overlayToggleMenuItem;
+@property (strong) NSMenuItem *overlayClickThroughMenuItem;
 @property (strong) NSMenuItem *stateLine;
 @property (strong) NSMenuItem *extraLine;
 @property (strong) NSMenuItem *clearsLine;
@@ -159,11 +193,23 @@ static NSButton *make_button(NSRect frame, NSString *title, id target, SEL actio
 @property (strong) NSTextField *winExtraLabel;
 @property (strong) NSTextField *winServerLabel;
 @property (strong) NSTextField *winOffsetLabel;
+@property (strong) NSButton *winOverlayBtn;
+@property (strong) NSSlider *winOverlayAlphaSlider;
+@property (strong) NSTextField *winOverlayAlphaLabel;
+@property (strong) NSButton *winOverlayClickThroughCheck;
 @property (strong) NSButton *winAutoChatCheck;
 @property (strong) NSTextField *winAutoChatSubLabel;
 @property (strong) NSTextField *winPostchatLabel;
 @property (strong) NSButton *winLoginCheck;
 @property (strong) NSTextField *winClearsLabel;
+
+// On-demand floating WKWebView overlay (nil when closed -> 0 MB extra RAM)
+@property (strong) NSPanel *overlayPanel;
+@property (strong) WKWebView *overlayWebView;
+@property (strong) NSSlider *overlayBarSlider;
+@property (strong) NSTextField *overlayBarAlphaLabel;
+@property (assign) double overlayAlpha;
+@property (assign) BOOL overlayClickThrough;
 @end
 
 static OrdrMenuController *g_controller = nil;
@@ -171,6 +217,9 @@ static OrdrMenuController *g_controller = nil;
 @implementation OrdrMenuController
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
+    self.overlayAlpha = load_saved_overlay_alpha();
+    self.overlayClickThrough = NO;
+
     [self buildStatusBarMenu];
     [self buildMiniWindow];
 
@@ -179,10 +228,10 @@ static OrdrMenuController *g_controller = nil;
 
     BOOL loginOn = is_login_item_installed();
     if (loginOn) {
-        // Keep LaunchAgent executable path & --background arg up to date
         set_login_item_enabled(YES);
     }
     [self applyLoginItemState:loginOn];
+    [self syncOverlayControls];
 
     if (g_open_window_on_launch) {
         [self showWindow:nil];
@@ -195,9 +244,27 @@ static OrdrMenuController *g_controller = nil;
 }
 
 - (BOOL)windowShouldClose:(NSWindow *)sender {
-    // Keep bridge running silently in the menu bar when the user closes the window
+    if (sender == self.overlayPanel) {
+        // Destroy WKWebView completely on close to reclaim all WebKit memory
+        [self destroyOverlay];
+        return NO;
+    }
     [sender orderOut:nil];
     return NO;
+}
+
+- (void)windowDidMove:(NSNotification *)notification {
+    if (notification.object == self.overlayPanel && self.overlayPanel) {
+        [[NSUserDefaults standardUserDefaults] setObject:NSStringFromRect(self.overlayPanel.frame)
+                                                  forKey:kOverlayFramePrefKey];
+    }
+}
+
+- (void)windowDidResize:(NSNotification *)notification {
+    if (notification.object == self.overlayPanel && self.overlayPanel) {
+        [[NSUserDefaults standardUserDefaults] setObject:NSStringFromRect(self.overlayPanel.frame)
+                                                  forKey:kOverlayFramePrefKey];
+    }
 }
 
 - (void)buildStatusBarMenu {
@@ -213,6 +280,18 @@ static OrdrMenuController *g_controller = nil;
                                                      keyEquivalent:@"w"];
     openWindowItem.target = self;
     [menu addItem:openWindowItem];
+
+    self.overlayToggleMenuItem = [[NSMenuItem alloc] initWithTitle:@"오버레이 열기 (게임 위 조합표)"
+                                                            action:@selector(toggleOverlay:)
+                                                     keyEquivalent:@"v"];
+    self.overlayToggleMenuItem.target = self;
+    [menu addItem:self.overlayToggleMenuItem];
+
+    self.overlayClickThroughMenuItem = [[NSMenuItem alloc] initWithTitle:@"오버레이 클릭 투과 (OFF)"
+                                                                  action:@selector(toggleOverlayClickThrough:)
+                                                           keyEquivalent:@""];
+    self.overlayClickThroughMenuItem.target = self;
+    [menu addItem:self.overlayClickThroughMenuItem];
 
     [menu addItem:[NSMenuItem separatorItem]];
 
@@ -304,7 +383,7 @@ static OrdrMenuController *g_controller = nil;
 }
 
 - (void)buildMiniWindow {
-    NSRect frame = NSMakeRect(0, 0, 400, 434);
+    NSRect frame = NSMakeRect(0, 0, 400, 482);
     NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable;
     NSWindow *win = [[NSWindow alloc] initWithContentRect:frame
                                                 styleMask:style
@@ -339,7 +418,7 @@ static OrdrMenuController *g_controller = nil;
     [root addSubview:self.winBadgeLabel];
 
     NSTextField *verLbl = make_label(NSMakeRect(340, 17, 44, 18),
-                                     @"v0.2.0",
+                                     @"v0.2.1",
                                      [NSFont systemFontOfSize:11.0],
                                      [NSColor tertiaryLabelColor]);
     verLbl.alignment = NSTextAlignmentRight;
@@ -370,19 +449,61 @@ static OrdrMenuController *g_controller = nil;
     [c1 addSubview:self.winOffsetLabel];
     [root addSubview:card1];
 
-    // Primary CTA button
-    NSButton *openWebBtn = make_button(NSMakeRect(16, 160, 368, 34),
-                                       @"TMO.GG 조합도우미 열기 (브라우저)",
+    // Action Row: On-Demand Overlay + Browser Open
+    self.winOverlayBtn = make_button(NSMakeRect(16, 160, 194, 34),
+                                     @"오버레이 열기 (항상 위)",
+                                     self,
+                                     @selector(toggleOverlay:));
+    self.winOverlayBtn.controlSize = NSControlSizeLarge;
+    self.winOverlayBtn.font = [NSFont systemFontOfSize:12.5 weight:NSFontWeightSemibold];
+    self.winOverlayBtn.bezelColor = [NSColor controlAccentColor];
+    [root addSubview:self.winOverlayBtn];
+
+    NSButton *openWebBtn = make_button(NSMakeRect(218, 160, 166, 34),
+                                       @"브라우저로 열기",
                                        self,
                                        @selector(openTmoHelper:));
     openWebBtn.controlSize = NSControlSizeLarge;
-    openWebBtn.font = [NSFont systemFontOfSize:13.0 weight:NSFontWeightSemibold];
-    openWebBtn.bezelColor = [NSColor controlAccentColor];
-    openWebBtn.keyEquivalent = @"\r";
+    openWebBtn.font = [NSFont systemFontOfSize:12.5 weight:NSFontWeightMedium];
     [root addSubview:openWebBtn];
 
+    // Overlay Quick Bar (Opacity + Click-through, always accessible even when click-through is ON)
+    NSView *cardOv = make_card(NSMakeRect(16, 202, 368, 42));
+    NSView *cOv = ((NSBox *)cardOv).contentView;
+
+    NSTextField *alphaTitle = make_label(NSMakeRect(12, 12, 42, 18),
+                                         @"투명도",
+                                         [NSFont systemFontOfSize:11.5 weight:NSFontWeightMedium],
+                                         [NSColor secondaryLabelColor]);
+    [cOv addSubview:alphaTitle];
+
+    self.winOverlayAlphaSlider = [[NSSlider alloc] initWithFrame:NSMakeRect(56, 10, 140, 22)];
+    self.winOverlayAlphaSlider.minValue = 0.40;
+    self.winOverlayAlphaSlider.maxValue = 1.00;
+    self.winOverlayAlphaSlider.doubleValue = self.overlayAlpha;
+    self.winOverlayAlphaSlider.continuous = YES;
+    self.winOverlayAlphaSlider.target = self;
+    self.winOverlayAlphaSlider.action = @selector(overlayAlphaChanged:);
+    [cOv addSubview:self.winOverlayAlphaSlider];
+
+    self.winOverlayAlphaLabel = make_label(NSMakeRect(200, 12, 38, 18),
+                                           [NSString stringWithFormat:@"%d%%", (int)llround(self.overlayAlpha * 100.0)],
+                                           [NSFont monospacedDigitSystemFontOfSize:11.5 weight:NSFontWeightMedium],
+                                           [NSColor secondaryLabelColor]);
+    [cOv addSubview:self.winOverlayAlphaLabel];
+
+    self.winOverlayClickThroughCheck = [[NSButton alloc] initWithFrame:NSMakeRect(246, 11, 114, 20)];
+    [self.winOverlayClickThroughCheck setButtonType:NSButtonTypeSwitch];
+    self.winOverlayClickThroughCheck.title = @"클릭 투과";
+    self.winOverlayClickThroughCheck.font = [NSFont systemFontOfSize:12.0 weight:NSFontWeightMedium];
+    self.winOverlayClickThroughCheck.target = self;
+    self.winOverlayClickThroughCheck.action = @selector(toggleOverlayClickThroughFromWindow:);
+    [cOv addSubview:self.winOverlayClickThroughCheck];
+
+    [root addSubview:cardOv];
+
     // Card 2: Settings & ⚒ PostChat
-    NSView *card2 = make_card(NSMakeRect(16, 204, 368, 106));
+    NSView *card2 = make_card(NSMakeRect(16, 254, 368, 104));
     NSView *c2 = ((NSBox *)card2).contentView;
 
     self.winAutoChatCheck = [[NSButton alloc] initWithFrame:NSMakeRect(12, 10, 248, 20)];
@@ -407,13 +528,13 @@ static OrdrMenuController *g_controller = nil;
                                           [NSColor secondaryLabelColor]);
     [c2 addSubview:self.winAutoChatSubLabel];
 
-    self.winPostchatLabel = make_label(NSMakeRect(12, 52, 344, 16),
+    self.winPostchatLabel = make_label(NSMakeRect(12, 51, 344, 16),
                                        @"최근 ⚒ 명령어: 없음",
                                        [NSFont systemFontOfSize:11.0],
                                        [NSColor tertiaryLabelColor]);
     [c2 addSubview:self.winPostchatLabel];
 
-    self.winLoginCheck = [[NSButton alloc] initWithFrame:NSMakeRect(12, 76, 344, 20)];
+    self.winLoginCheck = [[NSButton alloc] initWithFrame:NSMakeRect(12, 74, 344, 20)];
     [self.winLoginCheck setButtonType:NSButtonTypeSwitch];
     self.winLoginCheck.title = @"Mac 로그인 시 자동 실행 (메뉴바 백그라운드)";
     self.winLoginCheck.font = [NSFont systemFontOfSize:12.5 weight:NSFontWeightMedium];
@@ -424,7 +545,7 @@ static OrdrMenuController *g_controller = nil;
     [root addSubview:card2];
 
     // Card 3: Clears log
-    NSView *card3 = make_card(NSMakeRect(16, 320, 368, 66));
+    NSView *card3 = make_card(NSMakeRect(16, 368, 368, 66));
     NSView *c3 = ((NSBox *)card3).contentView;
 
     self.winClearsLabel = make_label(NSMakeRect(12, 10, 344, 18),
@@ -450,21 +571,21 @@ static OrdrMenuController *g_controller = nil;
     [root addSubview:card3];
 
     // Footer buttons
-    NSButton *mapDirBtn = make_button(NSMakeRect(16, 396, 106, 24),
+    NSButton *mapDirBtn = make_button(NSMakeRect(16, 444, 106, 24),
                                       @"맵 폴더 열기",
                                       self,
                                       @selector(openMapsFolder:));
     mapDirBtn.controlSize = NSControlSizeSmall;
     [root addSubview:mapDirBtn];
 
-    NSButton *rescanBtn = make_button(NSMakeRect(128, 396, 106, 24),
+    NSButton *rescanBtn = make_button(NSMakeRect(128, 444, 106, 24),
                                       @"오프셋 재스캔",
                                       self,
                                       @selector(triggerRescan:));
     rescanBtn.controlSize = NSControlSizeSmall;
     [root addSubview:rescanBtn];
 
-    NSButton *quitBtn = make_button(NSMakeRect(300, 396, 84, 24),
+    NSButton *quitBtn = make_button(NSMakeRect(300, 444, 84, 24),
                                     @"완전 종료",
                                     self,
                                     @selector(quitApp:));
@@ -473,6 +594,190 @@ static OrdrMenuController *g_controller = nil;
 
     self.panelWindow = win;
 }
+
+// MARK: - On-Demand WKWebView Floating Overlay
+
+- (void)openOverlay {
+    if (self.overlayPanel) {
+        [self.overlayPanel orderFrontRegardless];
+        [self syncOverlayControls];
+        return;
+    }
+
+    NSRect frame = load_saved_overlay_frame();
+    NSWindowStyleMask style = NSWindowStyleMaskTitled
+                            | NSWindowStyleMaskClosable
+                            | NSWindowStyleMaskResizable
+                            | NSWindowStyleMaskUtilityWindow
+                            | NSWindowStyleMaskNonactivatingPanel;
+    NSPanel *panel = [[NSPanel alloc] initWithContentRect:frame
+                                                styleMask:style
+                                                  backing:NSBackingStoreBuffered
+                                                    defer:NO];
+    panel.floatingPanel = YES;
+    panel.level = NSFloatingWindowLevel;
+    panel.hidesOnDeactivate = NO;
+    panel.becomesKeyOnlyIfNeeded = YES;
+    panel.releasedWhenClosed = NO;
+    panel.minSize = NSMakeSize(340.0, 320.0);
+    panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces
+                             | NSWindowCollectionBehaviorFullScreenAuxiliary;
+    panel.alphaValue = self.overlayAlpha;
+    panel.ignoresMouseEvents = self.overlayClickThrough;
+    panel.delegate = self;
+
+    NSRect contentBounds = panel.contentView.bounds;
+    CGFloat barH = 30.0;
+
+    // Slim top micro-toolbar (opacity slider + click-through + reload)
+    NSView *topBar = [[NSView alloc] initWithFrame:NSMakeRect(0, contentBounds.size.height - barH, contentBounds.size.width, barH)];
+    topBar.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
+
+    NSTextField *lbl = make_label(NSMakeRect(8, 6, 38, 17),
+                                  @"투명도",
+                                  [NSFont systemFontOfSize:11.0 weight:NSFontWeightMedium],
+                                  [NSColor secondaryLabelColor]);
+    [topBar addSubview:lbl];
+
+    NSSlider *slider = [[NSSlider alloc] initWithFrame:NSMakeRect(48, 5, 110, 20)];
+    slider.minValue = 0.40;
+    slider.maxValue = 1.00;
+    slider.doubleValue = self.overlayAlpha;
+    slider.continuous = YES;
+    slider.target = self;
+    slider.action = @selector(overlayAlphaChanged:);
+    [topBar addSubview:slider];
+    self.overlayBarSlider = slider;
+
+    NSTextField *pct = make_label(NSMakeRect(162, 6, 36, 17),
+                                  [NSString stringWithFormat:@"%d%%", (int)llround(self.overlayAlpha * 100.0)],
+                                  [NSFont monospacedDigitSystemFontOfSize:11.0 weight:NSFontWeightMedium],
+                                  [NSColor secondaryLabelColor]);
+    [topBar addSubview:pct];
+    self.overlayBarAlphaLabel = pct;
+
+    NSButton *ctBtn = make_button(NSMakeRect(contentBounds.size.width - 134, 4, 72, 22),
+                                  @"클릭 투과",
+                                  self,
+                                  @selector(toggleOverlayClickThrough:));
+    ctBtn.controlSize = NSControlSizeSmall;
+    ctBtn.font = [NSFont systemFontOfSize:10.5 weight:NSFontWeightMedium];
+    ctBtn.autoresizingMask = NSViewMinXMargin;
+    [topBar addSubview:ctBtn];
+
+    NSButton *reloadBtn = make_button(NSMakeRect(contentBounds.size.width - 58, 4, 50, 22),
+                                      @"↻",
+                                      self,
+                                      @selector(reloadOverlay:));
+    reloadBtn.controlSize = NSControlSizeSmall;
+    reloadBtn.font = [NSFont systemFontOfSize:12.0 weight:NSFontWeightMedium];
+    reloadBtn.autoresizingMask = NSViewMinXMargin;
+    [topBar addSubview:reloadBtn];
+
+    [panel.contentView addSubview:topBar];
+
+    // Native Apple WKWebView (allocated only on demand)
+    WKWebViewConfiguration *cfg = [[WKWebViewConfiguration alloc] init];
+    cfg.websiteDataStore = [WKWebsiteDataStore defaultDataStore];
+    WKWebView *wv = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, contentBounds.size.width, contentBounds.size.height - barH)
+                                       configuration:cfg];
+    wv.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    [wv loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:kTmoHelperURL]]];
+    [panel.contentView addSubview:wv];
+
+    self.overlayPanel = panel;
+    self.overlayWebView = wv;
+
+    [self syncOverlayControls];
+    [panel orderFrontRegardless];
+}
+
+- (void)destroyOverlay {
+    if (self.overlayPanel) {
+        [[NSUserDefaults standardUserDefaults] setObject:NSStringFromRect(self.overlayPanel.frame)
+                                                  forKey:kOverlayFramePrefKey];
+        [self.overlayPanel orderOut:nil];
+    }
+    if (self.overlayWebView) {
+        [self.overlayWebView stopLoading];
+        [self.overlayWebView removeFromSuperview];
+        self.overlayWebView = nil;
+    }
+    self.overlayBarSlider = nil;
+    self.overlayBarAlphaLabel = nil;
+    self.overlayPanel = nil;
+    // Reset click-through to OFF when closed so reopening is always interactive
+    self.overlayClickThrough = NO;
+    [self syncOverlayControls];
+}
+
+- (void)syncOverlayControls {
+    BOOL isOpen = (self.overlayPanel != nil);
+    NSString *pctStr = [NSString stringWithFormat:@"%d%%", (int)llround(self.overlayAlpha * 100.0)];
+
+    self.winOverlayBtn.title = isOpen ? @"오버레이 닫기 (메모리 해제)" : @"오버레이 열기 (항상 위)";
+    self.overlayToggleMenuItem.title = isOpen ? @"오버레이 닫기 (메모리 해제)" : @"오버레이 열기 (게임 위 조합표)";
+
+    self.winOverlayAlphaSlider.doubleValue = self.overlayAlpha;
+    self.winOverlayAlphaLabel.stringValue = pctStr;
+    if (self.overlayBarSlider) {
+        self.overlayBarSlider.doubleValue = self.overlayAlpha;
+    }
+    if (self.overlayBarAlphaLabel) {
+        self.overlayBarAlphaLabel.stringValue = pctStr;
+    }
+
+    NSControlStateValue ctState = self.overlayClickThrough ? NSControlStateValueOn : NSControlStateValueOff;
+    self.winOverlayClickThroughCheck.state = ctState;
+    self.overlayClickThroughMenuItem.state = ctState;
+    self.overlayClickThroughMenuItem.title = self.overlayClickThrough
+        ? @"오버레이 클릭 투과 (ON · 클릭해 해제)"
+        : @"오버레이 클릭 투과 (OFF)";
+
+    if (self.overlayPanel) {
+        self.overlayPanel.alphaValue = self.overlayAlpha;
+        self.overlayPanel.ignoresMouseEvents = self.overlayClickThrough;
+        self.overlayPanel.title = self.overlayClickThrough
+            ? @"ordr_helper_mac 오버레이 (클릭 투과 ON · 메뉴바/상태창에서 해제)"
+            : @"ordr_helper_mac 오버레이 · TMO.GG";
+    }
+}
+
+- (void)toggleOverlay:(id)sender {
+    if (self.overlayPanel) {
+        [self destroyOverlay];
+    } else {
+        [self openOverlay];
+    }
+}
+
+- (void)overlayAlphaChanged:(id)sender {
+    NSSlider *s = (NSSlider *)sender;
+    double v = s.doubleValue;
+    if (v < 0.40) v = 0.40;
+    if (v > 1.00) v = 1.00;
+    self.overlayAlpha = v;
+    [[NSUserDefaults standardUserDefaults] setDouble:v forKey:kOverlayAlphaPrefKey];
+    [self syncOverlayControls];
+}
+
+- (void)toggleOverlayClickThrough:(id)sender {
+    self.overlayClickThrough = !self.overlayClickThrough;
+    [self syncOverlayControls];
+}
+
+- (void)toggleOverlayClickThroughFromWindow:(id)sender {
+    self.overlayClickThrough = (self.winOverlayClickThroughCheck.state == NSControlStateValueOn);
+    [self syncOverlayControls];
+}
+
+- (void)reloadOverlay:(id)sender {
+    if (self.overlayWebView) {
+        [self.overlayWebView reload];
+    }
+}
+
+// MARK: - Window & Settings Actions
 
 - (void)showWindow:(id)sender {
     if (!self.panelWindow) return;
@@ -558,7 +863,7 @@ static OrdrMenuController *g_controller = nil;
 }
 
 - (void)openTmoHelper:(id)sender {
-    NSURL *url = [NSURL URLWithString:@"https://tmo.gg/g/ord/build-helper"];
+    NSURL *url = [NSURL URLWithString:kTmoHelperURL];
     [[NSWorkspace sharedWorkspace] openURL:url];
 }
 
@@ -592,6 +897,7 @@ static OrdrMenuController *g_controller = nil;
 }
 
 - (void)quitApp:(id)sender {
+    [self destroyOverlay];
     if (g_on_quit) {
         g_on_quit();
     }

@@ -500,6 +500,13 @@ mod tests {
         );
         assert!(r6.starts_with("HTTP/1.1 403 Forbidden"));
 
+        let r7 = raw_http(
+            "POST /warcraft3/build-helper/overlay HTTP/1.1\r\n\
+             Host: 127.0.0.1:25627\r\nOrigin: https://tmo.gg\r\nContent-Length: 2\r\n\r\n{}",
+        );
+        assert!(r7.starts_with("HTTP/1.1 200 OK"));
+        assert!(r7.contains(r#""ok":true"#));
+
         srv.stop();
     }
 }

@@ -57,4 +57,5 @@ fn main() {
     println!("cargo:rustc-link-lib=static=macos_bridge");
     println!("cargo:rustc-link-lib=framework=Cocoa");
     println!("cargo:rustc-link-lib=framework=ApplicationServices");
+    println!("cargo:rustc-link-lib=framework=WebKit");
 }

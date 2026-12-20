@@ -15,8 +15,11 @@ Windows 전용인 공식 `tmo.gg` 데스크톱 로컬 브릿지 프로토콜(`ht
 ## 주요 기능
 
 - **초경량 네이티브 미니 GUI & 메뉴바 앱 (`src/menubar.m`)**
-  - 외부 의존성 0개 (Zero-crate Rust), 최종 바이너리 약 493 KB (Electron/WebView 없음).
+  - 외부 의존성 0개 (Zero-crate Rust), 최종 바이너리 약 500 KB (Electron/Chromium 번들 없음).
   - 앱 실행 시 다크/라이트 모드 자동 적응 미니 상태창이 열리며, 창을 닫아도 상단 메뉴바(`○ ORDR` / `● N기`)에서 백그라운드로 계속 동작합니다.
+- **온디맨드 `WKWebView` 반투명 오버레이 (`src/menubar.m`)**
+  - 상태창/메뉴바에서 **`오버레이 열기`** 를 눌렀을 때만 macOS 내장 `WKWebView`를 생성해 워3 창 위에 항상 위(`Always on Top`)로 띄웁니다. 오버레이를 닫으면 `WKWebView`를 즉시 해제해 추가 메모리 0 MB로 되돌립니다.
+  - **투명도 슬라이더(40~100%)**, **클릭 투과(Click-through)** 토글, **창 위치·크기 자동 기억** 지원 (창 모드 / 테두리 없는 전체화면 권장).
 - **하드코딩 없는 동적 Mach-O 오프셋 & 난독화 키 스캐너 (`src/scanner.rs`)**
   - `Warcraft III` 실행 시 실제 바이너리에서 Itanium RTTI(`5CUnit`, `InstanceGenerator<CUnit>`)와 JASS 네이티브 테이블(`GetLocalPlayer`, `GetUnitTypeId`, `GetOwningPlayer`, `IsUnitHidden`, `IsUnitIllusion`, `IsUnitType`, `SetUnitVertexColor`, `GetUnitX`, `GetUnitAbilityLevel`, `UnitItemInSlot`, `GetStartLocationX`, `GetPlayerStartLocation`, `GetPlayerSlotState`, `RemovePlayer`, `SetPlayerAbilityAvailable`)을 자동 역추적합니다.
   - `CGameWar3*`, `CDataAllocator<CUnit>*`의 64비트 포인터 난독화(`add`/`xor`/`rol`/`ror`) 키까지 심볼릭 평가기로 동적 추출하므로 워3 마이너 패치에도 앱 수정 없이 자동 대응합니다(스캔 약 65ms).
@@ -37,7 +40,7 @@ Windows 전용인 공식 `tmo.gg` 데스크톱 로컬 브릿지 프로토콜(`ht
 ---
 
 ## 다운로드 (미리 빌드된 앱)
-- [dist/ordr_helper_mac.zip](dist/ordr_helper_mac.zip) 또는 GitHub Releases(`v0.2.0`)에서 압축을 풀고 `ordr_helper_mac.app`을 실행하세요.
+- [dist/ordr_helper_mac.zip](dist/ordr_helper_mac.zip) 또는 GitHub Releases(`v0.2.1`)에서 압축을 풀고 `ordr_helper_mac.app`을 실행하세요.
 - 처음 실행 시 "확인되지 않은 개발자" 경고가 뜨면 `시스템 설정 → 개인정보 보호 및 보안 → 확인 없이 열기`를 누르거나, 터미널에서 `xattr -cr ordr_helper_mac.app`을 실행해 주세요.
 
 ## 빌드 & 실행 (macOS 14+, Apple Silicon / Intel)
