@@ -1,0 +1,5 @@
+/target
+*.app
+.DS_Store
+*.log
+*.tmp

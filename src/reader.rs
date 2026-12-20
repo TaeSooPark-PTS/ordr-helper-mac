@@ -1,0 +1,833 @@
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ffi::CStr;
+use std::os::raw::c_char;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use crate::scanner::{scan_warcraft_binary, ResolvedOffsets};
+
+extern "C" {
+    pub fn wc3_find_process(out_path: *mut c_char, out_path_cap: usize) -> i32;
+    pub fn wc3_attach(pid: i32, out_task: *mut u32, out_base: *mut u64) -> i32;
+    pub fn wc3_detach(task: u32);
+    pub fn wc3_read_bytes(task: u32, addr: u64, buf: *mut u8, len: usize) -> i32;
+}
+
+#[derive(Debug, Clone)]
+#[allow(dead_code)]
+pub struct Snapshot {
+    pub attached: bool,
+    pub in_game: bool,
+    pub pid: i32,
+    pub base_addr: u64,
+    pub local_player_id: i32,
+    pub local_player_slot_state: i32,
+    pub local_player_game_result: i32,
+    pub units: BTreeMap<String, u32>,
+    pub owned_unit_total: u32,
+    pub banned: Vec<String>,
+    pub record_items: Vec<String>,
+    pub gorosei: Vec<String>,
+    pub abilities: Vec<String>,
+    pub evolution_code: Option<String>,
+    pub scanned_units: u32,
+    pub latency_ms: u32,
+    pub play_count: u64,
+    pub overlay_session: String,
+    pub status_short: String,
+    pub status_detail: String,
+    pub offset_summary: String,
+}
+
+impl Default for Snapshot {
+    fn default() -> Self {
+        Self {
+            attached: false,
+            in_game: false,
+            pid: 0,
+            base_addr: 0,
+            local_player_id: -1,
+            local_player_slot_state: -1,
+            local_player_game_result: -1,
+            units: BTreeMap::new(),
+            owned_unit_total: 0,
+            banned: Vec::new(),
+            record_items: Vec::new(),
+            gorosei: Vec::new(),
+            abilities: Vec::new(),
+            evolution_code: None,
+            scanned_units: 0,
+            latency_ms: 0,
+            play_count: 0,
+            overlay_session: new_session_id(0),
+            status_short: "대기".into(),
+            status_detail: "Warcraft III 대기 중 (실행 시 자동 연동)".into(),
+            offset_summary: "미스캔 (WC3 실행 시 자동 동적 스캔)".into(),
+        }
+    }
+}
+
+pub fn fourcc_ascii(raw: u32) -> Option<String> {
+    let bytes = raw.to_le_bytes();
+    if bytes.iter().all(|&b| (0x20..=0x7e).contains(&b)) {
+        String::from_utf8(bytes.to_vec()).ok()
+    } else {
+        None
+    }
+}
+
+fn new_session_id(counter: u64) -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("mac-{:x}-{}", nanos, counter)
+}
+
+fn gorosei_name(code: &str) -> Option<&'static str> {
+    match code {
+        "E20o" => Some("워큐리"),
+        "130o" => Some("새턴"),
+        "230o" => Some("나스쥬로"),
+        _ => None,
+    }
+}
+
+fn tracked_ability(rev_code: &str) -> Option<(&'static str, &'static str)> {
+    match rev_code {
+        "VK0A" => Some(("A0KV", "원피스")),
+        "A31A" => Some(("A13A", "그린블러드 부여")),
+        "431A" => Some(("A134", "그린블러드 강화")),
+        "WK0A" => Some(("A0KW", "강렬함")),
+        "YK0A" => Some(("A0KY", "냉철함")),
+        "XK0A" => Some(("A0KX", "신속함")),
+        "9P0A" => Some(("A0P9", "기후 변화")),
+        "8P0A" => Some(("A0P8", "카리스마")),
+        "BP0A" => Some(("A0PB", "식량 보급")),
+        "AP0A" => Some(("A0PA", "해상 디너")),
+        _ => None,
+    }
+}
+
+const ORDR_RECORD_ITEMS: [&str; 22] = [
+    "AI00", "AI01", "AI02", "AI03", "AI04", "AI05", "AI06", "AI07", "AI08", "AI09", "AI10",
+    "AI11", "AI12", "AI13", "AI14", "AI15", "AI16", "AI17", "AI18", "AI19", "AI20", "AI21",
+];
+
+/// Evaluate ORDR record-book items (`AI00`..`AI21`) from entries observed in `CPlayerTechtree`.
+/// - If at least one `AI00`..`AI21` entry exists in the hash table (ORDR initialized its record book),
+///   match `CPlayerTechtree::GetAbilityAvailable` exactly: present -> `flag & 1`, absent -> `true`.
+/// - If NO `AI00`..`AI21` entries exist (non-ORDR map or pre-init), return empty (avoid false positives).
+pub fn evaluate_ordr_techtree_items(table_entries: &HashMap<String, bool>, out_items: &mut BTreeSet<String>) {
+    let is_ordr_initialized = ORDR_RECORD_ITEMS.iter().any(|&code| table_entries.contains_key(code));
+    if !is_ordr_initialized {
+        return;
+    }
+    for &code in &ORDR_RECORD_ITEMS {
+        let available = table_entries.get(code).copied().unwrap_or(true);
+        if available {
+            out_items.insert(code.to_string());
+        }
+    }
+}
+
+fn inventory_item_code(rev_code: &str) -> Option<&'static str> {
+    match rev_code {
+        "100I" => Some("AI00"), // 우타의 헤드셋
+        "000I" => Some("AI01"), // 태양신의 흔적
+        "200I" => Some("AI02"), // 불사조의 깃털
+        "300I" => Some("AI03"), // 흑도 슈스이
+        _ => None,
+    }
+}
+
+#[derive(Default)]
+struct ObjectTable {
+    pos_arr: u64,
+    pos_cap: u32,
+    neg_arr: u64,
+    neg_cap: u32,
+}
+
+pub struct WC3Reader {
+    task: u32,
+    pid: i32,
+    base_addr: u64,
+    binary_path: String,
+    offsets: Option<ResolvedOffsets>,
+    fingerprint_ok: bool,
+    was_in_game: bool,
+    play_count: u64,
+    overlay_session: String,
+    chunk_buf: Vec<u8>,
+}
+
+impl Drop for WC3Reader {
+    fn drop(&mut self) {
+        self.detach();
+    }
+}
+
+impl WC3Reader {
+    pub fn new() -> Self {
+        Self {
+            task: 0,
+            pid: 0,
+            base_addr: 0,
+            binary_path: String::new(),
+            offsets: None,
+            fingerprint_ok: false,
+            was_in_game: false,
+            play_count: 0,
+            overlay_session: new_session_id(0),
+            chunk_buf: Vec::new(),
+        }
+    }
+
+    pub fn force_rescan(&mut self) {
+        self.offsets = None;
+        self.fingerprint_ok = false;
+        self.detach();
+    }
+
+    pub fn detach(&mut self) {
+        if self.task != 0 {
+            unsafe { wc3_detach(self.task) };
+            self.task = 0;
+        }
+        self.pid = 0;
+        self.base_addr = 0;
+        self.fingerprint_ok = false;
+        self.was_in_game = false;
+    }
+
+    fn read_exact(&self, addr: u64, buf: &mut [u8]) -> bool {
+        if self.task == 0 || addr == 0 || buf.is_empty() {
+            return false;
+        }
+        unsafe { wc3_read_bytes(self.task, addr, buf.as_mut_ptr(), buf.len()) != 0 }
+    }
+
+    fn read_u16(&self, addr: u64) -> Option<u16> {
+        let mut b = [0u8; 2];
+        self.read_exact(addr, &mut b).then(|| u16::from_le_bytes(b))
+    }
+
+    fn read_u32(&self, addr: u64) -> Option<u32> {
+        let mut b = [0u8; 4];
+        self.read_exact(addr, &mut b).then(|| u32::from_le_bytes(b))
+    }
+
+    fn read_i32(&self, addr: u64) -> Option<i32> {
+        self.read_u32(addr).map(|v| v as i32)
+    }
+
+    fn read_u64(&self, addr: u64) -> Option<u64> {
+        let mut b = [0u8; 8];
+        self.read_exact(addr, &mut b).then(|| u64::from_le_bytes(b))
+    }
+
+    fn verify_runtime_fingerprints(&self, off: &ResolvedOffsets) -> bool {
+        let mut b1 = [0u8; 13];
+        let mut b2 = [0u8; 6];
+        self.read_exact(self.base_addr.wrapping_add(off.rva_fp_get_unit_type_id), &mut b1)
+            && &b1 == b"GetUnitTypeId"
+            && self.read_exact(self.base_addr.wrapping_add(off.rva_fp_cunit_rtti), &mut b2)
+            && &b2 == b"5CUnit"
+    }
+
+    fn read_object_table(&self, off: &ResolvedOffsets) -> Option<ObjectTable> {
+        let ptr = self.read_u64(self.base_addr.wrapping_add(off.rva_object_table_ptr))?;
+        if ptr < 0x10000 {
+            return None;
+        }
+        let mut hdr = [0u8; 0x64];
+        if !self.read_exact(ptr, &mut hdr) {
+            return None;
+        }
+        Some(ObjectTable {
+            pos_arr: le_u64(&hdr, 0x18),
+            pos_cap: le_u32(&hdr, 0x2c),
+            neg_arr: le_u64(&hdr, 0x48),
+            neg_cap: le_u32(&hdr, 0x5c),
+        })
+    }
+
+    fn resolve_holder(&self, table: &ObjectTable, id1: i32, id2: i32) -> Option<u64> {
+        if (id1 & id2) == -1 {
+            return None;
+        }
+        let (idx, arr, cap) = if id1 >= 0 {
+            (id1 as u32, table.pos_arr, table.pos_cap)
+        } else {
+            ((id1 as u32) & 0x7fff_ffff, table.neg_arr, table.neg_cap)
+        };
+        if arr < 0x10000 || idx >= cap {
+            return None;
+        }
+        let mut entry = [0u8; 16];
+        if !self.read_exact(arr.wrapping_add((idx as u64) * 16), &mut entry) {
+            return None;
+        }
+        if le_i32(&entry, 0) != -2 {
+            return None;
+        }
+        let holder = le_u64(&entry, 8);
+        if holder < 0x10000 {
+            return None;
+        }
+        if self.read_i32(holder.wrapping_add(0x24))? != id2 {
+            return None;
+        }
+        Some(holder)
+    }
+
+    fn resolve_wrapped_agent(&self, table: &ObjectTable, id1: i32, id2: i32) -> Option<u64> {
+        let holder = self.resolve_holder(table, id1, id2)?;
+        let mut hdr = [0u8; 0x98];
+        if !self.read_exact(holder, &mut hdr) {
+            return None;
+        }
+        if le_u64(&hdr, 0x30) != 0 || (hdr[0x83] & 1) != 0 {
+            return None;
+        }
+        let inner = le_u64(&hdr, 0x90);
+        (inner >= 0x10000).then_some(inner)
+    }
+
+    /// Walks CPlayerWar3 -> CPlayerTechtree ability-availability hash table (matching war3.getPlayerAbilityAvailable)
+    /// and inserts all explicitly enabled ORDR record-book items (`AI00`..`AI21`) into `out_items`.
+    fn scan_player_techtree_items(
+        &self,
+        player_ptr: u64,
+        off: &ResolvedOffsets,
+        out_items: &mut BTreeSet<String>,
+    ) {
+        let Some(techtree_ptr) = self.read_u64(player_ptr.wrapping_add(off.player_techtree_offset)) else {
+            return;
+        };
+        if techtree_ptr < 0x10000 {
+            return;
+        }
+        let Some(buckets_ptr) = self.read_u64(techtree_ptr.wrapping_add(off.techtree_abil_buckets_offset)) else {
+            return;
+        };
+        let Some(bucket_mask) = self.read_u32(techtree_ptr.wrapping_add(off.techtree_abil_mask_offset)) else {
+            return;
+        };
+        if buckets_ptr < 0x10000 || bucket_mask == u32::MAX || bucket_mask > 4095 {
+            return;
+        }
+        let bucket_count = (bucket_mask as usize) + 1;
+        let mut buckets = vec![0u8; bucket_count * 24];
+        if !self.read_exact(buckets_ptr, &mut buckets) {
+            return;
+        }
+
+        let node_read_len = (off.techtree_node_key_offset.max(off.techtree_node_flag_offset) + 4).max(0x38);
+        let mut node_buf = vec![0u8; node_read_len];
+        let mut visited_nodes = HashSet::<u64>::new();
+        let mut observed = HashMap::<String, bool>::new();
+
+        for b in 0..bucket_count {
+            let link_off = le_i32(&buckets, b * 24) as i64;
+            if link_off.abs() > 0x200 {
+                continue;
+            }
+            let mut node = le_u64(&buckets, b * 24 + 0x10);
+            let mut steps = 0usize;
+            while node >= 0x10000 && (node & 1) == 0 && steps < 128 && visited_nodes.insert(node) {
+                steps += 1;
+                if !self.read_exact(node, &mut node_buf) {
+                    break;
+                }
+                let next_addr = (node as i64).wrapping_add(link_off).wrapping_add(8) as u64;
+                let next_node = self.read_u64(next_addr).unwrap_or(1);
+
+                let raw_key = le_u32(&node_buf, off.techtree_node_key_offset);
+                let available = (node_buf[off.techtree_node_flag_offset] & 1) != 0;
+                if let Some(rev_code) = fourcc_ascii(raw_key) {
+                    let normal_code: String = rev_code.chars().rev().collect();
+                    if ORDR_RECORD_ITEMS.contains(&normal_code.as_str()) {
+                        observed.insert(normal_code, available);
+                    }
+                }
+                node = next_node;
+            }
+        }
+        evaluate_ordr_techtree_items(&observed, out_items);
+    }
+
+    pub fn poll(&mut self) -> Snapshot {
+        let t0 = Instant::now();
+        let mut path_buf = [0 as c_char; 4096];
+        let pid = unsafe { wc3_find_process(path_buf.as_mut_ptr(), path_buf.len()) };
+
+        if pid <= 0 {
+            if self.pid != 0 {
+                self.detach();
+            }
+            return Snapshot {
+                play_count: self.play_count,
+                overlay_session: self.overlay_session.clone(),
+                offset_summary: self
+                    .offsets
+                    .as_ref()
+                    .map(|o| o.summary())
+                    .unwrap_or_else(|| "미스캔 (WC3 실행 시 자동 동적 스캔)".into()),
+                ..Snapshot::default()
+            };
+        }
+
+        let exec_path = unsafe { CStr::from_ptr(path_buf.as_ptr()) }
+            .to_string_lossy()
+            .into_owned();
+
+        // Dynamically scan binary on disk once per executable path (or after rescan)
+        if self.offsets.is_none() || self.binary_path != exec_path {
+            match scan_warcraft_binary(&exec_path) {
+                Ok(resolved) => {
+                    self.binary_path = exec_path.clone();
+                    self.offsets = Some(resolved);
+                    self.fingerprint_ok = false;
+                }
+                Err(err) => {
+                    return Snapshot {
+                        pid,
+                        play_count: self.play_count,
+                        overlay_session: self.overlay_session.clone(),
+                        status_short: "오프셋 오류".into(),
+                        status_detail: format!("동적 오프셋 스캔 실패: {}", err),
+                        offset_summary: err,
+                        ..Snapshot::default()
+                    };
+                }
+            }
+        }
+
+        let offsets = self.offsets.clone().unwrap();
+
+        // Attach read-only via Mach VM if needed
+        if self.pid != pid || self.task == 0 {
+            self.detach();
+            let mut task = 0u32;
+            let mut base = 0u64;
+            let kr = unsafe { wc3_attach(pid, &mut task, &mut base) };
+            if kr != 0 {
+                return Snapshot {
+                    pid,
+                    play_count: self.play_count,
+                    overlay_session: self.overlay_session.clone(),
+                    status_short: "권한 오류".into(),
+                    status_detail: format!("task_for_pid 실패 (kr={}) · 일반 권한 WC3인지 확인", kr),
+                    offset_summary: offsets.summary(),
+                    ..Snapshot::default()
+                };
+            }
+            self.task = task;
+            self.pid = pid;
+            self.base_addr = base;
+            self.fingerprint_ok = self.verify_runtime_fingerprints(&offsets);
+        }
+
+        if !self.fingerprint_ok {
+            return Snapshot {
+                attached: true,
+                pid: self.pid,
+                base_addr: self.base_addr,
+                play_count: self.play_count,
+                overlay_session: self.overlay_session.clone(),
+                status_short: "검증 실패".into(),
+                status_detail: "런타임 핑거프린트 불일치 · 메뉴에서 '오프셋 재스캔' 실행".into(),
+                offset_summary: offsets.summary(),
+                ..Snapshot::default()
+            };
+        }
+
+        // 1. Read & dynamically decrypt CGameWar3*
+        let Some(enc_game) = self.read_u64(self.base_addr.wrapping_add(offsets.rva_game_war3_ptr)) else {
+            self.detach();
+            return Snapshot {
+                play_count: self.play_count,
+                overlay_session: self.overlay_session.clone(),
+                offset_summary: offsets.summary(),
+                ..Snapshot::default()
+            };
+        };
+        let game_ptr = offsets.game_war3_decrypt.eval(enc_game);
+        if !(0x10000..=0x7fff_ffff_ffff).contains(&game_ptr) {
+            self.was_in_game = false;
+            return Snapshot {
+                attached: true,
+                in_game: false,
+                pid: self.pid,
+                base_addr: self.base_addr,
+                play_count: self.play_count,
+                overlay_session: self.overlay_session.clone(),
+                status_short: "로비".into(),
+                status_detail: format!("WC3 연결됨 (PID {}) · 로비/대기실", self.pid),
+                offset_summary: offsets.summary(),
+                ..Snapshot::default()
+            };
+        }
+
+        if !self.was_in_game {
+            self.was_in_game = true;
+            self.play_count += 1;
+            self.overlay_session = new_session_id(self.play_count);
+        }
+
+        let local_player_id = self
+            .read_u16(game_ptr.wrapping_add(offsets.game_local_player_offset))
+            .unwrap_or(0) as i32;
+
+        // Read local player pointer & start location (for AddOn.ORD.lua evolution unit & techtree items)
+        let mut local_player_ptr: u64 = 0;
+        let mut start_loc: Option<(f32, f32)> = None;
+        if (0..28).contains(&local_player_id) {
+            if let Some(pcount) = self.read_u32(game_ptr.wrapping_add(offsets.game_player_count_offset)) {
+                if (local_player_id as u32) < pcount {
+                    if let Some(player_ptr) = self.read_u64(
+                        game_ptr
+                            .wrapping_add(offsets.game_player_array_offset)
+                            .wrapping_add((local_player_id as u64) * 8),
+                    ) {
+                        if player_ptr >= 0x10000 {
+                            local_player_ptr = player_ptr;
+                            if let Some(loc_idx) = self.read_u32(player_ptr.wrapping_add(offsets.player_start_loc_idx_offset)) {
+                                if loc_idx < 24 {
+                                    let mut xy = [0u8; 8];
+                                    let loc_va = game_ptr
+                                        .wrapping_add(offsets.game_start_loc_table_offset)
+                                        .wrapping_add((loc_idx as u64) * 72);
+                                    if self.read_exact(loc_va, &mut xy) {
+                                        start_loc = Some((le_f32(&xy, 0), le_f32(&xy, 4)));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Read & dynamically decrypt CDataAllocator<CUnit>
+        let Some(enc_pool) = self.read_u64(self.base_addr.wrapping_add(offsets.rva_unit_pool_ptr)) else {
+            return Snapshot {
+                attached: true,
+                in_game: true,
+                pid: self.pid,
+                base_addr: self.base_addr,
+                local_player_id,
+                play_count: self.play_count,
+                overlay_session: self.overlay_session.clone(),
+                status_short: "대기".into(),
+                status_detail: "유닛 풀 읽기 대기 중".into(),
+                offset_summary: offsets.summary(),
+                ..Snapshot::default()
+            };
+        };
+        let pool_ptr = offsets.unit_pool_decrypt.eval(enc_pool);
+        let mut pool_hdr = [0u8; 0x20];
+        if pool_ptr < 0x10000 || !self.read_exact(pool_ptr, &mut pool_hdr) {
+            return Snapshot {
+                attached: true,
+                in_game: true,
+                pid: self.pid,
+                base_addr: self.base_addr,
+                local_player_id,
+                play_count: self.play_count,
+                overlay_session: self.overlay_session.clone(),
+                status_short: "초기화".into(),
+                status_detail: "유닛 풀 초기화 대기 중".into(),
+                offset_summary: offsets.summary(),
+                ..Snapshot::default()
+            };
+        }
+
+        let items_per_chunk = le_u32(&pool_hdr, 0x04);
+        let item_size = le_u32(&pool_hdr, 0x08);
+        let mut chunk_ptr = le_u64(&pool_hdr, 0x18);
+        if item_size != offsets.expected_unit_size || items_per_chunk == 0 || items_per_chunk > 4096 {
+            return Snapshot {
+                attached: true,
+                in_game: true,
+                pid: self.pid,
+                base_addr: self.base_addr,
+                local_player_id,
+                play_count: self.play_count,
+                overlay_session: self.overlay_session.clone(),
+                status_short: "풀 대기".into(),
+                status_detail: format!("유닛 풀 크기 대기 (got={:#x})", item_size),
+                offset_summary: offsets.summary(),
+                ..Snapshot::default()
+            };
+        }
+
+        let obj_table = self.read_object_table(&offsets);
+
+        // Read local player slot state (0=EMPTY, 1=PLAYING, 2=LEFT) and game result
+        // (0=VICTORY, 1=DEFEAT, 2=TIE, 3=NEUTRAL) via CPlayerWar3 SyncInt AgentRef.
+        let mut local_player_slot_state: i32 = -1;
+        let mut local_player_game_result: i32 = -1;
+        if local_player_ptr >= 0x10000 {
+            if let Some(ss) = self.read_u32(local_player_ptr.wrapping_add(offsets.player_slot_state_offset)) {
+                local_player_slot_state = ss as i32;
+            }
+            if let Some(ref table) = obj_table {
+                let ref_va = local_player_ptr
+                    .wrapping_add(offsets.player_game_result_ref_offset)
+                    .wrapping_add(offsets.sync_int_id1_offset);
+                let mut ids = [0u8; 8];
+                if self.read_exact(ref_va, &mut ids) {
+                    let id1 = le_i32(&ids, 0);
+                    let id2 = le_i32(&ids, 4);
+                    if let Some(holder) = self.resolve_holder(table, id1, id2) {
+                        if let Some(res) = self.read_u32(holder.wrapping_add(offsets.sync_int_value_offset)) {
+                            local_player_game_result = res as i32;
+                        }
+                    }
+                }
+            }
+        }
+
+        let expected_vtable = self.base_addr.wrapping_add(offsets.rva_cunit_vtable);
+        let chunk_bytes = 8usize + (items_per_chunk as usize) * (item_size as usize);
+        if self.chunk_buf.len() < chunk_bytes {
+            self.chunk_buf.resize(chunk_bytes, 0);
+        }
+
+        let mut units = BTreeMap::<String, u32>::new();
+        let mut banned_set = BTreeSet::<String>::new();
+        let mut gorosei_set = BTreeSet::<String>::new();
+        let mut ability_map = BTreeMap::<String, &'static str>::new();
+        let mut item_codes = BTreeSet::<String>::new();
+        if local_player_ptr >= 0x10000 {
+            self.scan_player_techtree_items(local_player_ptr, &offsets, &mut item_codes);
+        }
+        let mut evolution_code: Option<String> = None;
+        let mut scanned_units = 0u32;
+
+        let mut visited = HashSet::<u64>::new();
+        let mut chunks_walked = 0usize;
+
+        while chunk_ptr >= 0x10000 && chunks_walked < 512 && visited.insert(chunk_ptr) {
+            chunks_walked += 1;
+            let read_ok = {
+                let slice = &mut self.chunk_buf[..chunk_bytes];
+                unsafe { wc3_read_bytes(self.task, chunk_ptr, slice.as_mut_ptr(), slice.len()) != 0 }
+            };
+            if !read_ok {
+                break;
+            }
+            let next_chunk = le_u64(&self.chunk_buf, 0);
+
+            for i in 0..(items_per_chunk as usize) {
+                let off = 8 + i * (item_size as usize);
+                if le_u64(&self.chunk_buf, off) != expected_vtable {
+                    continue;
+                }
+                let is_hidden = (self.chunk_buf[off + offsets.unit_hidden_offset] & offsets.unit_hidden_mask) != 0;
+                let is_dead = (self.chunk_buf[off + offsets.unit_dead_offset] & offsets.unit_dead_mask) != 0;
+                let is_illusion =
+                    (self.chunk_buf[off + offsets.unit_illusion_offset] & offsets.unit_illusion_mask) != 0;
+                if is_dead || is_hidden || is_illusion {
+                    continue;
+                }
+
+                let raw_type = le_u32(&self.chunk_buf, off + offsets.unit_type_id_offset);
+                let Some(code) = fourcc_ascii(raw_type) else { continue };
+                let owner = le_i32(&self.chunk_buf, off + offsets.unit_owner_offset);
+                let vertex_color = le_u32(&self.chunk_buf, off + offsets.unit_vertex_color_offset);
+                scanned_units += 1;
+
+                if gorosei_name(&code).is_some() {
+                    gorosei_set.insert(code.clone());
+                }
+
+                let is_banned = (vertex_color & 0x00ff_ffff) == 0x0026_2626;
+                if owner == local_player_id {
+                    if is_banned {
+                        banned_set.insert(code);
+                    } else {
+                        *units.entry(code).or_insert(0) += 1;
+                    }
+
+                    if let Some(ref table) = obj_table {
+                        // Abilities linked list
+                        let mut ab_id1 = le_i32(&self.chunk_buf, off + offsets.unit_ability_head_offset);
+                        let mut ab_id2 = le_i32(&self.chunk_buf, off + offsets.unit_ability_head_offset + 4);
+                        let mut guard = 0;
+                        while guard < 64 {
+                            guard += 1;
+                            let Some(ab_ptr) = self.resolve_wrapped_agent(table, ab_id1, ab_id2) else {
+                                break;
+                            };
+                            let mut ab_buf = [0u8; 0x78];
+                            if !self.read_exact(ab_ptr, &mut ab_buf) {
+                                break;
+                            }
+                            if let Some(ab_code) = fourcc_ascii(le_u32(&ab_buf, 0x70)) {
+                                if let Some((resp_code, label)) = tracked_ability(&ab_code) {
+                                    ability_map.insert(resp_code.to_string(), label);
+                                }
+                            }
+                            ab_id1 = le_i32(&ab_buf, 0x58);
+                            ab_id2 = le_i32(&ab_buf, 0x5c);
+                        }
+
+                        // 6-slot unit inventory
+                        let inv_ptr = le_u64(&self.chunk_buf, off + offsets.unit_inventory_ptr_offset);
+                        if inv_ptr >= 0x10000 {
+                            let mut inv_hdr = [0u8; 16];
+                            if self.read_exact(inv_ptr.wrapping_add(offsets.inv_slot_count_offset), &mut inv_hdr) {
+                                let slot_count = (le_u32(&inv_hdr, 0) as usize).min(6);
+                                let slots_arr = le_u64(&inv_hdr, 8);
+                                if slot_count > 0 && slots_arr >= 0x10000 {
+                                    let mut slots_buf = [0u8; 72];
+                                    if self.read_exact(slots_arr, &mut slots_buf[..slot_count * 12]) {
+                                        for s in 0..slot_count {
+                                            let s_off = s * 12;
+                                            let it_id1 = le_i32(&slots_buf, s_off);
+                                            let it_id2 = le_i32(&slots_buf, s_off + 4);
+                                            if let Some(item_ptr) = self.resolve_wrapped_agent(table, it_id1, it_id2) {
+                                                if let Some(item_raw) = self.read_u32(item_ptr.wrapping_add(0x70)) {
+                                                    if let Some(item_code) = fourcc_ascii(item_raw) {
+                                                        if let Some(mapped) = inventory_item_code(&item_code) {
+                                                            item_codes.insert(mapped.to_string());
+                                                        } else {
+                                                            *units.entry(item_code).or_insert(0) += 1;
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (owner == 15 || owner == 27) && evolution_code.is_none() {
+                    if let (Some((sx, sy)), Some(ref table)) = (start_loc, &obj_table) {
+                        let p_id1 = le_i32(&self.chunk_buf, off + offsets.unit_pos_ref_offset + 0x0c);
+                        let p_id2 = le_i32(&self.chunk_buf, off + offsets.unit_pos_ref_offset + 0x10);
+                        if let Some(pos_holder) = self.resolve_holder(table, p_id1, p_id2) {
+                            let mut xy = [0u8; 8];
+                            if self.read_exact(pos_holder.wrapping_add(0xd0), &mut xy) {
+                                let ux = le_f32(&xy, 0);
+                                let uy = le_f32(&xy, 4);
+                                if (ux - sx).abs() < 1.0 && (uy - sy).abs() < 1.0 {
+                                    let mut ab_id1 = le_i32(&self.chunk_buf, off + offsets.unit_ability_head_offset);
+                                    let mut ab_id2 = le_i32(&self.chunk_buf, off + offsets.unit_ability_head_offset + 4);
+                                    let mut guard = 0;
+                                    while guard < 32 {
+                                        guard += 1;
+                                        let Some(ab_ptr) = self.resolve_wrapped_agent(table, ab_id1, ab_id2) else {
+                                            break;
+                                        };
+                                        let mut ab_buf = [0u8; 0x78];
+                                        if !self.read_exact(ab_ptr, &mut ab_buf) {
+                                            break;
+                                        }
+                                        if fourcc_ascii(le_u32(&ab_buf, 0x70)).as_deref() == Some("2enA") {
+                                            evolution_code = Some(code.clone());
+                                            break;
+                                        }
+                                        ab_id1 = le_i32(&ab_buf, 0x58);
+                                        ab_id2 = le_i32(&ab_buf, 0x5c);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            chunk_ptr = next_chunk;
+        }
+
+        let owned_unit_total: u32 = units.values().sum();
+
+        // Merge AddOn.ORD.lua custom responses into units map (matching TMO.GG /warcraft3/datas)
+        if let Some(ref evo) = evolution_code {
+            let e = units.entry(evo.clone()).or_insert(0);
+            if *e == 0 {
+                *e = 1;
+            }
+        }
+        let record_items: Vec<String> = item_codes.iter().cloned().collect();
+        for ic in &item_codes {
+            units.insert(ic.clone(), 1);
+        }
+        let mut gorosei_labels = Vec::new();
+        for gc in &gorosei_set {
+            units.insert(gc.clone(), 1);
+            if let Some(name) = gorosei_name(gc) {
+                gorosei_labels.push(name.to_string());
+            }
+        }
+        let mut ability_labels = Vec::new();
+        for (ac, label) in &ability_map {
+            units.insert(ac.clone(), 1);
+            ability_labels.push((*label).to_string());
+        }
+
+        let latency_ms = t0.elapsed().as_millis() as u32;
+        Snapshot {
+            attached: true,
+            in_game: true,
+            pid: self.pid,
+            base_addr: self.base_addr,
+            local_player_id,
+            local_player_slot_state,
+            local_player_game_result,
+            units,
+            owned_unit_total,
+            banned: banned_set.into_iter().collect(),
+            record_items,
+            gorosei: gorosei_labels,
+            abilities: ability_labels,
+            evolution_code,
+            scanned_units,
+            latency_ms,
+            play_count: self.play_count,
+            overlay_session: self.overlay_session.clone(),
+            status_short: format!("P{} {}기", local_player_id + 1, owned_unit_total),
+            status_detail: format!(
+                "실시간 연동 중 · P{} · {}기 ({}ms · 전체 {}스캔)",
+                local_player_id + 1,
+                owned_unit_total,
+                latency_ms,
+                scanned_units
+            ),
+            offset_summary: offsets.summary(),
+        }
+    }
+}
+
+#[inline]
+fn le_u32(b: &[u8], off: usize) -> u32 {
+    u32::from_le_bytes([b[off], b[off + 1], b[off + 2], b[off + 3]])
+}
+
+#[inline]
+fn le_i32(b: &[u8], off: usize) -> i32 {
+    le_u32(b, off) as i32
+}
+
+#[inline]
+fn le_f32(b: &[u8], off: usize) -> f32 {
+    f32::from_bits(le_u32(b, off))
+}
+
+#[inline]
+fn le_u64(b: &[u8], off: usize) -> u64 {
+    u64::from_le_bytes([
+        b[off],
+        b[off + 1],
+        b[off + 2],
+        b[off + 3],
+        b[off + 4],
+        b[off + 5],
+        b[off + 6],
+        b[off + 7],
+    ])
+}

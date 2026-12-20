@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>ordr-helper-mac</string>
+<key>CFBundleIdentifier</key><string>com.ordrhelper.mac</string>
+<key>CFBundleName</key><string>ordr_helper_mac</string>
+<key>CFBundleDisplayName</key><string>ordr_helper_mac</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSUIElement</key><true/>
+</dict></plist>

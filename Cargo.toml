@@ -1,0 +1,13 @@
+[package]
+name = "ordr-helper-mac"
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+description = "Ultra-lightweight, read-only macOS Warcraft III ORDR companion and local tmo.gg protocol bridge"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
