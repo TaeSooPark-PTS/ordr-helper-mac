@@ -37,6 +37,7 @@ Windows 전용인 공식 `tmo.gg` 데스크톱 로컬 브릿지 프로토콜(`ht
 
 ## 다운로드 (미리 빌드된 앱)
 - [dist/ordr_helper_mac.zip](dist/ordr_helper_mac.zip) 또는 GitHub Releases(`v0.2.0`)에서 압축을 풀고 `ordr_helper_mac.app`을 실행하세요.
+- 처음 실행 시 "확인되지 않은 개발자" 경고가 뜨면 `시스템 설정 → 개인정보 보호 및 보안 → 확인 없이 열기`를 누르거나, 터미널에서 `xattr -cr ordr_helper_mac.app`을 실행해 주세요.
 
 ## 빌드 & 실행 (macOS 14+, Apple Silicon / Intel)
 
