@@ -1,4 +1,5 @@
 #import "menubar_internal.h"
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 static NSString *format_duration_ko(NSInteger secs) {
     if (secs <= 0) return @"-";
@@ -21,14 +22,14 @@ static NSString *format_duration_short(NSInteger secs) {
 - (void)buildClearsWindowIfNeeded {
     if (self.clearsWindow) return;
 
-    NSRect frame = NSMakeRect(0, 0, 640, 420);
+    NSRect frame = NSMakeRect(0, 0, 800, 570);
     NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable;
     NSWindow *win = [[NSWindow alloc] initWithContentRect:frame
                                                 styleMask:style
                                                   backing:NSBackingStoreBuffered
                                                     defer:NO];
     win.title = @"ordr_helper_mac · 클리어 기록 & 통계";
-    win.minSize = NSMakeSize(540, 340);
+    win.contentMinSize = NSMakeSize(700, 440);
     win.releasedWhenClosed = NO;
     win.delegate = self;
     [win center];
@@ -42,10 +43,13 @@ static NSString *format_duration_short(NSInteger secs) {
     statsStrip.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
 
     CGFloat cardW = floor((W - 32 - 20) / 3.0);
-    NSArray<NSString *> *titles = @[ @"총 클리어", @"최단 클리어 타임", @"평균 클리어 타임" ];
+    NSArray<NSString *> *titles = @[ @"클리어 수", @"최단 클리어 타임", @"평균 클리어 타임" ];
     NSMutableArray<NSTextField *> *valFields = [NSMutableArray array];
     for (NSUInteger i = 0; i < 3; i++) {
         NSView *card = make_card(NSMakeRect((CGFloat)i * (cardW + 10.0), 0, cardW, 56));
+        card.autoresizingMask = NSViewWidthSizable;
+        if (i > 0) card.autoresizingMask |= NSViewMinXMargin;
+        if (i < 2) card.autoresizingMask |= NSViewMaxXMargin;
         NSView *inner = ((NSBox *)card).contentView;
         NSTextField *t = make_label(NSMakeRect(12, 8, cardW - 24, 15),
                                     titles[i],
@@ -65,10 +69,38 @@ static NSString *format_duration_short(NSInteger secs) {
     self.statAvgVal = valFields[2];
     [root addSubview:statsStrip];
 
+    NSView *filters = [[NSView alloc] initWithFrame:NSMakeRect(16, H - 110, W - 32, 28)];
+    filters.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
+    self.clearSearch = [[NSSearchField alloc] initWithFrame:NSMakeRect(0, 2, W - 408, 24)];
+    self.clearSearch.placeholderString = @"유닛 코드, 기록지침, 변질 밴, 날짜 검색";
+    self.clearSearch.autoresizingMask = NSViewWidthSizable;
+    self.clearSearch.target = self;
+    self.clearSearch.action = @selector(filterClears:);
+    [filters addSubview:self.clearSearch];
+
+    self.clearPeriod = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(W - 398, 0, 112, 27) pullsDown:NO];
+    [self.clearPeriod addItemsWithTitles:@[@"전체 기간", @"오늘", @"최근 7일", @"최근 30일"]];
+    self.clearPeriod.autoresizingMask = NSViewMinXMargin;
+    self.clearPeriod.target = self;
+    self.clearPeriod.action = @selector(filterClears:);
+    [filters addSubview:self.clearPeriod];
+
+    self.clearSaveOnly = [NSButton checkboxWithTitle:@"세이브 코드 있음" target:self action:@selector(filterClears:)];
+    self.clearSaveOnly.frame = NSMakeRect(W - 276, 2, 136, 24);
+    self.clearSaveOnly.autoresizingMask = NSViewMinXMargin;
+    [filters addSubview:self.clearSaveOnly];
+    self.clearCount = make_label(NSMakeRect(W - 140, 5, 108, 18), @"", [NSFont systemFontOfSize:12],
+                                 NSColor.secondaryLabelColor);
+    self.clearCount.alignment = NSTextAlignmentRight;
+    self.clearCount.autoresizingMask = NSViewMinXMargin;
+    [filters addSubview:self.clearCount];
+    [root addSubview:filters];
+
     // TableView inside NSScrollView
-    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(16, 48, W - 32, H - 130)];
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(16, 176, W - 32, H - 294)];
     scroll.hasVerticalScroller = YES;
-    scroll.hasHorizontalScroller = NO;
+    scroll.hasHorizontalScroller = YES;
+    scroll.autohidesScrollers = YES;
     scroll.borderType = NSBezelBorder;
     scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
 
@@ -80,7 +112,7 @@ static NSString *format_duration_short(NSInteger secs) {
     tv.delegate = self;
 
     NSArray<NSDictionary *> *cols = @[
-        @{ @"id": @"date", @"title": @"일시", @"w": @100 },
+        @{ @"id": @"date", @"title": @"일시", @"w": @134 },
         @{ @"id": @"trigger", @"title": @"감지", @"w": @74 },
         @{ @"id": @"dur", @"title": @"시간", @"w": @58 },
         @{ @"id": @"units", @"title": @"유닛", @"w": @52 },
@@ -98,6 +130,17 @@ static NSString *format_duration_short(NSInteger secs) {
     scroll.documentView = tv;
     self.clearsTable = tv;
     [root addSubview:scroll];
+
+    NSScrollView *details = [NSTextView scrollableTextView];
+    details.frame = NSMakeRect(16, 48, W - 32, 118);
+    details.autoresizingMask = NSViewWidthSizable | NSViewMaxYMargin;
+    details.borderType = NSBezelBorder;
+    details.autohidesScrollers = YES;
+    self.clearDetails = (NSTextView *)details.documentView;
+    self.clearDetails.editable = NO;
+    self.clearDetails.textContainerInset = NSMakeSize(8, 7);
+    self.clearDetails.font = [NSFont systemFontOfSize:12];
+    [root addSubview:details];
 
     // Bottom Action Bar
     NSView *bottomBar = [[NSView alloc] initWithFrame:NSMakeRect(16, 12, W - 32, 26)];
@@ -117,12 +160,19 @@ static NSString *format_duration_short(NSInteger secs) {
     refreshBtn.controlSize = NSControlSizeSmall;
     [bottomBar addSubview:refreshBtn];
 
-    self.clearsFeedbackLabel = make_label(NSMakeRect(236, 4, W - 32 - 366, 17),
+    self.clearsFeedbackLabel = make_label(NSMakeRect(236, 4, W - 32 - 492, 17),
                                           @"",
                                           [NSFont systemFontOfSize:11.0],
                                           [NSColor secondaryLabelColor]);
     self.clearsFeedbackLabel.autoresizingMask = NSViewWidthSizable;
     [bottomBar addSubview:self.clearsFeedbackLabel];
+
+    self.clearExport = make_button(NSMakeRect(W - 32 - 248, 1, 120, 24),
+                                   @"CSV 내보내기…", self, @selector(exportClears:));
+    self.clearExport.controlSize = NSControlSizeSmall;
+    self.clearExport.autoresizingMask = NSViewMinXMargin;
+    self.clearExport.toolTip = @"현재 목록을 세이브 코드와 파일 경로 없이 저장합니다.";
+    [bottomBar addSubview:self.clearExport];
 
     NSButton *openJsonBtn = make_button(NSMakeRect(W - 32 - 122, 1, 122, 24),
                                         @"JSON 파일 열기",
@@ -145,85 +195,106 @@ static NSString *format_duration_short(NSInteger secs) {
 
 - (void)refreshClearsAction:(id)sender {
     [self reloadClearsWindowData];
-    self.clearsFeedbackLabel.stringValue = @"목록을 새로고침했습니다.";
-}
-
-static NSArray *load_clear_records_file(NSString *relPath) {
-    NSString *file = [NSHomeDirectory() stringByAppendingPathComponent:relPath];
-    NSData *data = [NSData dataWithContentsOfFile:file];
-    if (!data || data.length == 0) return @[];
-    id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-    return [obj isKindOfClass:[NSArray class]] ? (NSArray *)obj : @[];
-}
-
-static BOOL record_duration_partial(NSDictionary *d) {
-    id v = d[@"duration_partial"];
-    return [v isKindOfClass:[NSNumber class]] && [(NSNumber *)v boolValue];
+    if (!self.historyIncomplete) self.clearsFeedbackLabel.stringValue = @"목록을 새로고침했습니다.";
 }
 
 - (void)reloadClearsWindowData {
-    // Newest first: active records (clears.json), then older ones moved to clears_archive.json.
-    NSMutableArray *ordered = [NSMutableArray array];
-    for (id item in [load_clear_records_file(kClearsRelPath) reverseObjectEnumerator]) {
-        [ordered addObject:item];
-    }
-    for (id item in [load_clear_records_file(kClearsArchiveRelPath) reverseObjectEnumerator]) {
-        [ordered addObject:item];
+    BOOL incomplete = NO;
+    NSString *home = NSHomeDirectory();
+    self.allClears = read_clear_history(@[[home stringByAppendingPathComponent:kClearsRelPath],
+                                          [home stringByAppendingPathComponent:kClearsArchiveRelPath]], &incomplete);
+    self.historyIncomplete = incomplete;
+    [self filterClears:nil];
+}
+
+- (ORDRClear *)selectedClear {
+    NSInteger index = self.clearsTable.selectedRow;
+    return index >= 0 && (NSUInteger)index < self.clearRows.count ? self.clearRows[index] : nil;
+}
+
+- (void)filterClears:(id)sender {
+    NSString *selection = self.selectedClear.sessionID;
+    NSString *query = [self.clearSearch.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    BOOL saveOnly = self.clearSaveOnly.state == NSControlStateValueOn;
+    NSInteger days = [@[@0, @1, @7, @30][self.clearPeriod.indexOfSelectedItem] integerValue];
+    NSDate *start = nil;
+    if (days) {
+        NSCalendar *calendar = NSCalendar.currentCalendar;
+        NSDate *today = [calendar startOfDayForDate:NSDate.date];
+        start = [calendar dateByAddingUnit:NSCalendarUnitDay value:1 - days toDate:today options:0];
     }
 
-    NSMutableArray<NSDictionary *> *rows = [NSMutableArray array];
+    NSMutableArray *rows = [NSMutableArray array];
+    NSUInteger selected = 0;
     NSInteger fastest = NSIntegerMax;
-    NSInteger durSum = 0;
-    NSInteger durCnt = 0;
-
-    for (id item in ordered) {
-        if (![item isKindOfClass:[NSDictionary class]]) continue;
-        NSDictionary *d = (NSDictionary *)item;
-        [rows addObject:d];
-        NSInteger dur = [d[@"duration_sec"] integerValue];
-        // Partial durations (app attached mid-game) would distort fastest/average stats.
-        if (dur > 0 && !record_duration_partial(d)) {
-            if (dur < fastest) fastest = dur;
-            durSum += dur;
-            durCnt += 1;
+    double sum = 0;
+    NSUInteger timed = 0;
+    for (ORDRClear *row in self.allClears) {
+        if (![row matchesQuery:query since:start withSaveOnly:saveOnly]) continue;
+        if (selection.length && [row.sessionID isEqualToString:selection]) selected = rows.count;
+        [rows addObject:row];
+        if (row.seconds > 0 && !row.partial) {
+            fastest = MIN(fastest, row.seconds);
+            sum += row.seconds;
+            timed++;
         }
     }
 
+    [self.clearsTable deselectAll:nil];
     self.clearRows = rows;
-    if (self.statTotalVal) {
-        self.statTotalVal.stringValue = [NSString stringWithFormat:@"%lu회", (unsigned long)rows.count];
-        self.statFastestVal.stringValue = (durCnt > 0) ? format_duration_ko(fastest) : @"-";
-        self.statAvgVal.stringValue = (durCnt > 0) ? format_duration_ko(durSum / durCnt) : @"-";
-    }
-    if (self.clearsTable) {
-        [self.clearsTable reloadData];
+    self.statTotalVal.stringValue = [NSString stringWithFormat:@"%lu회", (unsigned long)rows.count];
+    self.statFastestVal.stringValue = timed ? format_duration_ko(fastest) : @"-";
+    self.statAvgVal.stringValue = timed ? format_duration_ko(sum / timed) : @"-";
+    self.clearCount.stringValue = [NSString stringWithFormat:@"%lu / %lu건", (unsigned long)rows.count,
+                                   (unsigned long)self.allClears.count];
+    self.clearExport.enabled = rows.count > 0;
+    self.clearsFeedbackLabel.stringValue = self.historyIncomplete ? @"일부 기록을 읽지 못했습니다." : @"";
+    [self.clearsTable reloadData];
+    if (rows.count) {
+        [self.clearsTable selectRowIndexes:[NSIndexSet indexSetWithIndex:selected] byExtendingSelection:NO];
+        [self.clearsTable scrollRowToVisible:selected];
+    } else {
+        self.clearDetails.string = self.allClears.count ? @"조건에 맞는 기록이 없습니다." : @"아직 클리어 기록이 없습니다.";
     }
 }
 
+- (void)tableViewSelectionDidChange:(NSNotification *)notification {
+    self.clearDetails.string = self.selectedClear.details ?: @"기록을 선택하면 조합을 볼 수 있습니다.";
+    [self.clearDetails scrollRangeToVisible:NSMakeRange(0, 0)];
+}
+
+- (void)exportClears:(id)sender {
+    NSArray *rows = self.clearRows; // Freeze the selection while the save sheet is open.
+    if (!rows.count) return;
+    NSSavePanel *panel = [NSSavePanel savePanel];
+    panel.allowedContentTypes = @[UTTypeCommaSeparatedText];
+    panel.nameFieldStringValue = @"ordr-clears.csv";
+    panel.message = [NSString stringWithFormat:@"표시된 %lu건을 저장합니다. 세이브 코드와 파일 경로는 제외합니다.",
+                     (unsigned long)rows.count];
+    [panel beginSheetModalForWindow:self.clearsWindow completionHandler:^(NSModalResponse response) {
+        if (response != NSModalResponseOK) return;
+        NSError *error = nil;
+        if (![clear_history_csv(rows) writeToURL:panel.URL atomically:YES encoding:NSUTF8StringEncoding error:&error]) {
+            [NSApp presentError:error];
+            return;
+        }
+        self.clearsFeedbackLabel.stringValue = [NSString stringWithFormat:@"CSV %lu건 저장 완료", (unsigned long)rows.count];
+    }];
+}
+
 - (void)copySelectedClear:(id)sender {
-    NSInteger row = self.clearsTable ? self.clearsTable.selectedRow : -1;
-    if (row < 0 && self.clearRows.count > 0) {
-        row = 0;
-    }
-    if (row < 0 || (NSUInteger)row >= self.clearRows.count) {
+    ORDRClear *row = self.selectedClear ?: self.clearRows.firstObject;
+    if (!row) {
         self.clearsFeedbackLabel.stringValue = @"복사할 클리어 기록이 없습니다.";
         return;
     }
-    NSDictionary *d = self.clearRows[(NSUInteger)row];
-    id snipObj = d[@"save_snippet"];
-    NSString *toCopy = nil;
-    if ([snipObj isKindOfClass:[NSString class]] && [(NSString *)snipObj length] > 0) {
-        toCopy = (NSString *)snipObj;
-    } else {
-        NSString *iso = [d[@"cleared_at_iso"] isKindOfClass:[NSString class]] ? d[@"cleared_at_iso"] : @"";
-        NSInteger units = [d[@"owned_unit_total"] integerValue];
-        NSInteger dur = [d[@"duration_sec"] integerValue];
-        toCopy = [NSString stringWithFormat:@"ORDR 클리어 (%@ · %@ · %ld기)", iso, format_duration_ko(dur), (long)units];
-    }
+    NSString *text = row.snippet.length ? row.snippet :
+        [NSString stringWithFormat:@"ORDR 클리어 (%@ · %@%@ · %ld기)", row.dateText,
+         row.partial && row.seconds ? @"≥" : @"", format_duration_ko(row.seconds), (long)row.unitCount];
     NSPasteboard *pb = [NSPasteboard generalPasteboard];
     [pb clearContents];
-    [pb setString:toCopy forType:NSPasteboardTypeString];
-    self.clearsFeedbackLabel.stringValue = [NSString stringWithFormat:@"✓ 복사됨: %@", toCopy];
+    [pb setString:text forType:NSPasteboardTypeString];
+    self.clearsFeedbackLabel.stringValue = row.snippet.length ? @"세이브 코드를 복사했습니다." : @"클리어 요약을 복사했습니다.";
 }
 
 - (NSInteger)numberOfRowsInTableView:(NSTableView *)tableView {
@@ -232,58 +303,25 @@ static BOOL record_duration_partial(NSDictionary *d) {
 
 - (NSView *)tableView:(NSTableView *)tableView viewForTableColumn:(NSTableColumn *)tableColumn row:(NSInteger)row {
     if (row < 0 || (NSUInteger)row >= self.clearRows.count) return nil;
-    NSDictionary *d = self.clearRows[(NSUInteger)row];
+    ORDRClear *record = self.clearRows[row];
     NSString *cid = tableColumn.identifier;
-    NSString *text = @"-";
-
-    if ([cid isEqualToString:@"date"]) {
-        double ts = [d[@"cleared_at_unix"] doubleValue];
-        if (ts > 0) {
-            NSDateFormatter *df = [[NSDateFormatter alloc] init];
-            df.dateFormat = @"MM-dd HH:mm";
-            text = [df stringFromDate:[NSDate dateWithTimeIntervalSince1970:ts]];
-        } else if ([d[@"cleared_at_iso"] isKindOfClass:[NSString class]]) {
-            text = d[@"cleared_at_iso"];
-        }
-    } else if ([cid isEqualToString:@"trigger"]) {
-        NSString *tr = [d[@"trigger"] isKindOfClass:[NSString class]] ? d[@"trigger"] : @"";
-        if ([tr isEqualToString:@"memory_victory"]) text = @"승리감지";
-        else if ([tr isEqualToString:@"custom_map_data"]) text = @"세이브감지";
-        else if ([tr isEqualToString:@"memory_victory+custom_map_data"]) text = @"승리+세이브";
-        else text = @"수동저장";
-    } else if ([cid isEqualToString:@"dur"]) {
-        NSInteger dur = [d[@"duration_sec"] integerValue];
-        text = format_duration_short(dur);
-        if (dur > 0 && record_duration_partial(d)) {
-            // App attached mid-game: real play time was at least this long.
-            text = [@"≥" stringByAppendingString:text];
-        }
+    NSString *text = nil;
+    if ([cid isEqualToString:@"date"]) text = record.dateText;
+    else if ([cid isEqualToString:@"trigger"]) text = record.trigger;
+    else if ([cid isEqualToString:@"dur"]) {
+        text = format_duration_short(record.seconds);
+        if (record.partial && record.seconds) text = [@"≥" stringByAppendingString:text];
     } else if ([cid isEqualToString:@"units"]) {
-        text = [NSString stringWithFormat:@"%ld기", (long)[d[@"owned_unit_total"] integerValue]];
-    } else if ([cid isEqualToString:@"special"]) {
-        NSMutableArray<NSString *> *parts = [NSMutableArray array];
-        NSArray *g = [d[@"gorosei"] isKindOfClass:[NSArray class]] ? d[@"gorosei"] : @[];
-        NSArray *rec = [d[@"record_items"] isKindOfClass:[NSArray class]] ? d[@"record_items"] : @[];
-        if (g.count > 0) [parts addObject:[g componentsJoinedByString:@"·"]];
-        if (rec.count > 0) [parts addObject:[NSString stringWithFormat:@"기록 %lu", (unsigned long)rec.count]];
-        text = parts.count > 0 ? [parts componentsJoinedByString:@" / "] : @"-";
-    } else if ([cid isEqualToString:@"save"]) {
-        id sn = d[@"save_snippet"];
-        if ([sn isKindOfClass:[NSString class]] && [(NSString *)sn length] > 0) {
-            text = (NSString *)sn;
-        }
-    }
+        text = [NSString stringWithFormat:@"%ld기", (long)record.unitCount];
+    } else if ([cid isEqualToString:@"special"]) text = record.special;
+    else if ([cid isEqualToString:@"save"]) text = record.snippet;
 
     NSTextField *cell = [tableView makeViewWithIdentifier:cid owner:self];
     if (!cell) {
-        cell = make_label(NSMakeRect(0, 0, tableColumn.width, 20),
-                          text,
-                          [NSFont systemFontOfSize:11.5],
-                          [NSColor labelColor]);
+        cell = make_label(NSMakeRect(0, 0, tableColumn.width, 20), @"", [NSFont systemFontOfSize:11.5], NSColor.labelColor);
         cell.identifier = cid;
-    } else {
-        cell.stringValue = text;
     }
+    cell.stringValue = text.length ? text : @"-";
     return cell;
 }
 

@@ -10,11 +10,13 @@ permissions:
 jobs:
   release:
     runs-on: macos-latest
+    env:
+      RUSTUP_TOOLCHAIN: stable
     steps:
       - uses: actions/checkout@v4
 
       - name: Toolchain
-        run: rustup toolchain install stable --profile minimal
+        run: rustup toolchain install stable --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin
 
       - name: Check tag matches Cargo.toml version
         run: |
@@ -22,11 +24,14 @@ jobs:
           test "v$version" = "$GITHUB_REF_NAME"
 
       - name: Test
-        run: cargo test --release
+        run: cargo test --locked --release
+
+      - name: Test native history window and CSV
+        run: sh tests/history.sh
 
       - name: Bundle & zip
         run: |
-          sh bundle.sh "$RUNNER_TEMP/ordr_helper_mac.app"
+          UNIVERSAL=1 sh bundle.sh "$RUNNER_TEMP/ordr_helper_mac.app"
           ditto -c -k --keepParent "$RUNNER_TEMP/ordr_helper_mac.app" "$RUNNER_TEMP/ordr_helper_mac.zip"
 
       - name: Publish GitHub Release
