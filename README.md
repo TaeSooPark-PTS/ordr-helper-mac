@@ -1,134 +1,104 @@
-# ordr_helper_mac
+<p align="center">
+  <strong>🇰🇷 한국어</strong> ·
+  <a href="README.en.md">🇺🇸 English</a> ·
+  <a href="README.ja.md">🇯🇵 日本語</a> ·
+  <a href="README.zh.md">🇨🇳 简体中文</a>
+</p>
 
-**[최신 macOS 앱 바로 다운로드 (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/latest/download/ordr_helper_mac.zip)** · macOS 14 이상 · Apple Silicon 및 Intel 공용
+# ordr_helper_mac — 맥 전용 원랜디 조합도우미
 
-**macOS용 초경량 원랜디(ORDR) 실시간 조합도우미 브릿지** (Zero-crate Rust + 최소한의 C/Objective-C macOS 메뉴바 앱)
+> ⬇️ **[ordr_helper_mac v0.5.0 맥 앱 바로 다운로드 (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.0/ordr_helper_mac.zip)** · [릴리스 노트 보기 (v0.5.0)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.0)  
+> macOS 14 이상 · 애플 실리콘(M1~M4) & 인텔 맥 모두 지원
 
-Windows 전용인 공식 `tmo.gg` 데스크톱 로컬 브릿지 프로토콜(`http://127.0.0.1:25625`)과 호환되도록 **독립적으로 작성한 오픈소스(MIT)** 프로젝트입니다. macOS에서 워크래프트 III(Reforged) 원랜디를 플레이할 때 `https://tmo.gg/g/ord/build-helper` 웹과 실시간으로 유닛·기록지침·변질 밴·⚒ 조합 명령어를 연동해 줍니다.
+맥에서 **워크래프트 3 원피스 랜덤 디펜스(원랜디)**를 플레이할 때 사용하는 **초경량 맥 전용 실시간 조합도우미**입니다.
 
-> **비공식 오픈소스 안내 (Disclaimer & Open License)**
-> - 본 프로젝트는 Blizzard Entertainment 및 TMO.GG와 공식 제휴되지 않은 독립 오픈소스 프로젝트입니다.
-> - **MIT 라이선스**로 공개되어 있으므로, TMO.GG 개발팀이나 macOS 커뮤니티 누구나 무료로 사용·포크·참고·공식 클라이언트에 통합하셔도 됩니다.
-> - 게임 파일 수정, 코드 인젝션, 메모리 쓰기를 일절 수행하지 않는 **100% 읽기 전용(Read-Only)** 구조입니다.
-> - 다만 본 소프트웨어는 Blizzard Entertainment가 공식 보증하는 프로그램이 아니며, 모든 사용에 따른 책임은 사용자 본인에게 있습니다. (MIT 라이선스 기준 "AS IS" 제공)
-
----
-
-## 주요 기능
-
-- **초경량 네이티브 미니 GUI & 메뉴바 앱 (`src/menubar.m`)**
-  - 외부 의존성 0개 (Zero-crate Rust), Universal 2 실행 파일 약 1.2 MB (Electron/Chromium 번들 없음).
-  - 앱 실행 시 다크/라이트 모드 자동 적응 미니 상태창이 열리며, 창을 닫아도 상단 메뉴바(`○ ORDR` / `● N기`)에서 백그라운드로 계속 동작합니다.
-- **온디맨드 `WKWebView` 반투명 오버레이 & 전역 단축키 (`src/menubar.m`)**
-  - 상태창/메뉴바 또는 전역 단축키 **`⌥⌘O`** 로 macOS 내장 `WKWebView`를 온디맨드 생성해 워3 창 위에 항상 위(`Always on Top`)로 띄웁니다. 오버레이를 닫으면 `WKWebView`를 즉시 해제해 추가 메모리 0 MB로 되돌립니다.
-  - **투명도 슬라이더(40~100%)**, **클릭 투과(Click-through · 전역 단축키 `⌥⌘T`)**, **창 위치·크기 자동 기억** 지원 (권한 불필요 `Carbon` 전역 단축키, 창 모드 / 테두리 없는 전체화면 권장).
-- **원랜디 퀵 명령어 바 (`src/menubar.m`)**
-  - `-시야 160`, `-시야 180`, `-조합`, `-save`, `-확률` 등 자주 쓰는 명령어를 오버레이 상단·상태창에서 1클릭으로 복사/자동 입력(사용자 커스텀 편집 지원).
-- **외부 패치 규칙 핫리로드 (`src/rules.rs`)**
-  - `~/Library/Application Support/ordr_helper_mac/addon_rules.json`을 생성·수정하면 원랜디 신규 패치로 추가된 기록지침(`AI22` 등)·오로성·어빌리티 코드를 앱 재빌드 없이 2초 내 자동 반영합니다.
-  - JSON 문법 오류가 있으면 **오류 위치(행·열)를 상태창/메뉴바에 표시**하고 직전 규칙을 그대로 유지합니다. 형식이 잘못된 개별 항목은 건너뛰고 `잘못된 항목 N개 무시`로 알려 줍니다.
-- **하드코딩 없는 동적 Mach-O 오프셋 & 난독화 키 스캐너 (`src/scanner.rs`)**
-  - `Warcraft III` 실행 시 실제 바이너리에서 Itanium RTTI(`5CUnit`, `InstanceGenerator<CUnit>`)와 JASS 네이티브 테이블(`GetLocalPlayer`, `GetUnitTypeId`, `GetOwningPlayer`, `IsUnitHidden`, `IsUnitIllusion`, `IsUnitType`, `SetUnitVertexColor`, `GetUnitX`, `GetUnitAbilityLevel`, `UnitItemInSlot`, `GetStartLocationX`, `GetPlayerStartLocation`, `GetPlayerSlotState`, `RemovePlayer`, `SetPlayerAbilityAvailable`)을 자동 역추적합니다.
-  - `CGameWar3*`, `CDataAllocator<CUnit>*`의 64비트 포인터 난독화(`add`/`xor`/`rol`/`ror`) 키까지 심볼릭 평가기로 동적 추출하므로 워3 마이너 패치에도 앱 수정 없이 자동 대응합니다(스캔 약 65ms).
-- **100% 읽기 전용 Mach VM 실시간 동기화 (`src/machvm.c`, `src/reader.rs`)**
-  - `task_for_pid` + `mach_vm_read_overwrite`로 읽기만 수행하며 게임 메모리/파일을 수정하지 않습니다.
-  - 보유 유닛, 변질 모드 밴 유닛(`0x262626`), 오로성 3종, 특수 진화체(`2enA`), 인벤토리 아이템(`AI00~AI03`), 플레이어 테크트리 기록지침(`CPlayerTechtree` `AI00~AI21`, 원랜디/비원랜디 자동 판별), 핵심 어빌리티를 실시간으로 감지합니다.
-- **공식 `tmo.gg` 조합도우미 웹 브릿지 & ⚒ 하이브리드 채팅 입력 (`src/server.rs`, `src/menubar.m`)**
-  - `http://127.0.0.1:25625` (`/status`, `/warcraft3/datas`, `/warcraft3/postchat/:cmd`) 로컬 브릿지 제공.
-  - 보안: `Host`는 `127.0.0.1` / `localhost` / `[::1]`과 **정확히 일치**할 때만 허용하고(DNS 리바인딩 차단), Origin은 `https://tmo.gg` / `https://www.tmo.gg`만 허용합니다. 클립보드·키 입력이 일어나는 `postchat`은 **TMO.GG Origin이 있는 요청만** 처리하므로, 다른 웹사이트의 `<img>` 태그 등으로는 실행되지 않습니다. 읽기 전용 엔드포인트(`/status`, `/datas`)는 로컬 도구용으로 Origin 없이도 응답합니다.
-  - **기본 모드 (OFF · 권한 불필요)**: 웹에서 ⚒ 버튼 클릭 시 조합 명령어(예: `레베카조합`)를 클립보드에 자동 복사합니다. 워3 채팅창에서 `Enter` → `Ctrl+V` → `Enter`로 바로 붙여넣기 할 수 있습니다.
-  - **선택 토글 (`⚒ 채팅 자동 입력` ON)**: 메뉴바에서 켜고 macOS `손쉬운 사용(Accessibility)` 권한을 허용하면, ⚒ 클릭 시 클립보드 복사 → 워3 창 활성화 확인 → `Enter` → `Ctrl+V` → `Enter`까지 자동 입력하고, 입력이 끝나면 **원래 클립보드 내용을 복원**합니다(그 사이 다른 것을 복사했다면 덮어쓰지 않음). 권한이 없거나 워3 창 전환에 실패하면 키를 보내지 않고 클립보드 복사로 안전하게 폴백합니다.
-- **자동 클리어 기록 & 통계 뷰어 (`src/clears.rs`, `src/menubar_clears.m`)**
-  - 저장 경로: `~/Library/Application Support/ordr_helper_mac/clears.json`
-  - **이중 자동 감지**: ① 워3 메모리 내 플레이어 승리 판정(`PLAYER_GAME_RESULT_NEUTRAL(3) → VICTORY(0)`) 동적 감지 + ② `CustomMapData` 세이브 파일 감지를 결합해, 클리어 시 플레이 시간·보유 유닛·기록지침·오로성·변질 밴·세이브 스니펫을 자동 기록합니다(한 판당 중복 방지).
-  - **오탐 방지**: 게임 중 `-save`처럼 승리 없이 저장된 세이브는 클리어로 기록하지 않습니다. 승리 직전 60초 안의 세이브나 승리 후 세이브만 해당 클리어에 붙고, 승리가 감지되지 않은 경우에는 원랜디 게임이 **끝난 뒤** 새로 저장된 세이브만 클리어로 인정합니다.
-  - 게임 도중에 앱을 켠 판은 플레이 시간이 일부만 측정되므로 `≥12:34`처럼 표시하고 최단/평균 통계에서 제외합니다.
-  - `clears.json`이 500건을 넘으면 오래된 기록을 `clears_archive.json`으로 옮깁니다(삭제 없음, 통계 창은 두 파일을 합쳐 표시).
-  - 앱 내 **`기록 · 통계 보기`** 창에서 총 클리어 수·최단/평균 클리어 타임·전체 기록 표·세이브코드 1클릭 복사를 지원합니다.
-  - **v0.4.0 기록 검색** — 유닛 코드, 기록지침, 오로성, 어빌리티, 진화체, 변질 밴, 감지 방식 또는 날짜(`YYYY-MM-DD`)로 검색합니다. 전체 기간·오늘·최근 7일·최근 30일 중 하나를 선택하고 세이브 코드가 있는 판만 볼 수도 있습니다. 기간은 Mac의 현지 날짜 기준이며 오늘을 포함합니다.
-  - 행을 선택하면 아래에서 해당 판의 유닛별 수량과 상세 조합을 확인할 수 있습니다. 상단의 횟수·최단·평균은 화면에 표시된 기록만 집계합니다.
-  - **CSV 내보내기**로 현재 결과를 UTF-8 CSV로 저장합니다. 시간은 초 단위이며 부분 측정 여부를 따로 표시합니다. 세이브 코드, 파일 경로, 세션 ID는 제외합니다.
-  - 기본 기록 파일의 JSON을 읽을 수 없으면 원본을 보호하기 위해 저장을 중단합니다. 파일을 백업한 뒤 올바른 JSON 배열로 복구하고 현재 판을 수동 저장하세요. 보관 파일만 읽을 수 없는 경우 새 기록은 `clears.json`에 계속 쌓입니다.
-- **Mac 로그인 시 자동 실행 (`src/menubar.m`)**
-  - 메뉴바·상태창 **`Mac 로그인 시 자동 실행`** 토글로 앱 번들에 포함된 LaunchAgent(`Contents/Library/LaunchAgents/com.ordrhelper.mac.agent.plist`, `--background`)를 macOS `SMAppService`로 등록/해제합니다. 앱을 다른 폴더로 옮겨도 동작하며 `시스템 설정 → 일반 → 로그인 항목`에 표시됩니다. 승인이 필요하면 시스템 설정을 열어 줍니다.
-  - 이전 버전이 만든 `~/Library/LaunchAgents/com.ordrhelper.mac.plist`는 첫 실행 시 자동으로 새 방식으로 옮겨집니다. `SMAppService` 등록에 실패하는 환경에서는 이전 방식으로 폴백합니다.
+따로 웹사이트에 들어가거나 로그인할 필요 없이, 내 맥에 있는 원랜디 맵에서 유닛·조합식·아이콘을 자동으로 읽어 **지금 만들 수 있는 유닛과 부족한 재료**를 실시간으로 보여줍니다.
 
 ---
 
-## 다운로드 (미리 빌드된 앱)
-- [GitHub Releases](../../releases/latest)에서 `ordr_helper_mac.zip`을 받아 압축을 풀고, `ordr_helper_mac.app`을 `/Applications`로 옮긴 뒤 실행하세요.
-- 릴리스 zip은 `v*` 태그를 푸시하면 GitHub Actions(`.github/workflows/release.yml`)가 macOS에서 테스트·빌드해 자동으로 올립니다. (바이너리는 더 이상 저장소에 커밋하지 않습니다.)
-- 처음 실행 시 "확인되지 않은 개발자" 경고가 뜨면 `시스템 설정 → 개인정보 보호 및 보안 → 확인 없이 열기`를 누르거나, 터미널에서 `xattr -cr ordr_helper_mac.app`을 실행해 주세요.
+## 한눈에 보는 실제 화면
 
-## 빌드 & 실행 (macOS 14+, Apple Silicon / Intel)
+### 1. 실시간 조합도우미 메인 화면
+게임 중인 내 보유 유닛을 자동으로 읽어 **바로 조합 가능한 유닛**을 맨 위에 띄워 줍니다. 등급별 탭, 속성 필터(마딜·물딜·방깍·이감·스턴·유틸), 초성 검색(`ㄹㅂㅋ`, `ㄴㅁ`), 현재 덱의 **총 방깍·최대 이감**까지 한 화면에서 바로 확인할 수 있습니다.
 
-사전 요구사항: Rust toolchain (`cargo`, `rustc`) + Xcode Command Line Tools (`clang`, `codesign`).
+![실시간 조합도우미 메인 화면](docs/screenshots/helper-main.png)
 
-```bash
-# 1. 유닛 테스트 실행 (설치된 Warcraft III가 있으면 동적 스캐너도 자동 검증)
-cargo test --locked --release -- --nocapture
-sh tests/history.sh
+### 2. 부족한 재료 요약 & 조합 트리 · 1클릭 조합 입력
+유닛을 클릭하면 **부족한 흔함 재료 요약**, **단계별 조합 재료 트리**, **상위 조합 경로**, **스킬 설명**이 바로 펼쳐집니다. 채팅 조합 유닛은 `⚒` 버튼을 눌러 바로 복사하거나 게임 채팅창에 자동 입력할 수 있습니다.
 
-# 2. macOS 메뉴바 앱 번들 빌드 (기본 출력: ~/Downloads/ordr_helper_mac.app)
-sh bundle.sh
+![유닛 상세 및 조합 재료 트리](docs/screenshots/helper-detail.png)
 
-# 원하는 경로에 빌드하려면:
-sh bundle.sh /Applications/ordr_helper_mac.app
+### 3. 깔끔한 미니 상태 창 & 메뉴바 제어
+앱을 켜면 한눈에 상태를 볼 수 있는 작은 창이 열리고, 창을 닫아도 맥 상단 메뉴바에서 가볍게 계속 실행됩니다.
 
-# 배포용 Universal 2 빌드 (rustup의 cargo와 rustc 사용)
-rustup target add aarch64-apple-darwin x86_64-apple-darwin
-UNIVERSAL=1 sh bundle.sh dist/ordr_helper_mac.app
-
-# 3. 오프셋 동적 스캔 단독 확인
-target/release/ordr-helper-mac --scan
-
-# 4. 헤드리스 터미널 모드 실행
-target/release/ordr-helper-mac --headless
-```
-
-### 버전 관리
-- 버전은 `Cargo.toml`의 `version` 한 곳에서만 관리합니다. `/status` 응답, 상태창 버전 표시, `bundle.sh`가 만드는 `Info.plist`의 `CFBundleShortVersionString`이 모두 여기서 채워집니다.
-
-### 사용 방법
-1. `ordr_helper_mac.app`을 실행합니다 (상단 메뉴바에 `○ ORDR 대기` 아이콘 표시).
-2. Chrome/Safari에서 `https://tmo.gg/g/ord/build-helper`를 엽니다.
-3. Warcraft III에서 원랜디 게임을 시작하면 자동으로 연결되어 보유 유닛·기록지침·조합표가 실시간 반영됩니다.
-
-### 문제 해결: `권한 오류` / `task_for_pid 실패 (kr=…)`
-앱은 `task_for_pid`로 워3 프로세스의 메모리를 **읽기만** 합니다. macOS가 이 호출을 거부하면 상태창에 `task_for_pid 실패 (kr=5)` 같은 메시지가 표시됩니다.
-1. 워3와 앱을 **같은 사용자 계정**으로 실행했는지 확인하세요. `sudo`로 워3를 실행했거나 앱만 다른 계정에서 실행하면 읽을 수 없습니다.
-2. 워3를 완전히 종료했다가 다시 켠 뒤, 메뉴에서 `동적 오프셋 · 규칙 재스캔`을 누르세요.
-3. 워3 업데이트 직후 `동적 오프셋 스캔 실패`가 표시되면, 앱은 실행 파일이 다시 바뀌거나 재스캔을 요청할 때까지 스캔을 반복하지 않습니다(CPU·디스크 부하 방지). 업데이트가 끝난 뒤 재스캔하세요.
-4. Blizzard가 워3 실행 파일에 Hardened Runtime 등 디버거 접근 차단을 적용하면 macOS가 메모리 읽기 자체를 막습니다. 이 경우 앱 쪽 설정으로는 해결할 수 없으니, 오류 코드(`kr=…`)와 워3 버전을 이슈로 남겨 주세요.
+<p align="center">
+  <img src="docs/screenshots/mini-window.png" alt="미니 상태 창" width="420">
+</p>
 
 ---
 
-## 프로젝트 구조
+## 이런 기능이 들어 있어요
 
-```text
-ordr-helper-mac/
-├── Cargo.toml         # Zero-dependency Rust 패키지 설정
-├── build.rs           # C / Objective-C macOS 브릿지 컴파일
-├── Info.plist         # LSUIElement 메뉴바 앱 메타데이터 (버전은 bundle.sh가 Cargo.toml에서 채움)
-├── bundle.sh          # .app 번들 생성 및 ad-hoc 서명 스크립트
-├── macos/             # 앱 번들에 들어가는 로그인 항목 LaunchAgent plist
-├── .github/workflows/ # CI (macOS 빌드·테스트·스모크 테스트) / 태그 릴리스
-├── tests/             # AppKit 기록 창, 검색·통계 및 CSV 회귀 테스트
-├── LICENSE            # MIT License
-└── src/
-    ├── main.rs        # 엔트리포인트, 폴링 루프 (각 모듈 테스트는 모듈 안 #[cfg(test)])
-    ├── json.rs        # 공용 제로-크레이트 JSON 파서·이스케이퍼
-    ├── rules.rs       # 외부 addon_rules.json 핫리로드 엔진
-    ├── scanner.rs     # 하드코딩 없는 Mach-O 동적 오프셋·복호화 키 스캐너
-    ├── reader.rs      # 읽기 전용 Mach VM 워3 상태·유닛·테크트리·승리 판정 리더
-    ├── clears.rs      # 승리/CustomMapData 이중 감지 자동 클리어 기록기 (clears.json)
-    ├── server.rs      # 127.0.0.1:25625 로컬 HTTP 브릿지 (CORS/PNA/Origin 보안)
-    ├── machvm.c       # 최소 C Mach VM (task_for_pid / mach_vm_read_overwrite)
-    ├── menubar_internal.h # Objective-C 공용 선언 (컨트롤러 인터페이스·상수·헬퍼)
-    ├── menubar.m          # Cocoa 메뉴바·미니 GUI·전역 단축키·퀵 명령어·설정·FFI
-    ├── menubar_overlay.m  # 온디맨드 WKWebView 오버레이
-    ├── clear_history.h/.m # 기록 파일 읽기, 검색 및 CSV 내보내기
-    ├── menubar_clears.m   # 클리어 기록 & 통계 창
-    ├── menubar_chat.m     # ⚒ 클립보드 복사·워3 자동 입력·클립보드 복원
-    └── menubar_login.m    # 로그인 시 자동 실행 (SMAppService + 레거시 폴백)
-```
+### 1. 웹사이트 없이 단독 실행 + 신규 맵 자동 인식
+- 외부 사이트 접속이나 로그인 없이 앱 하나로 바로 동작합니다.
+- 내 맥의 워크래프트 3 맵 폴더에 있는 `ORDR` 맵에서 유닛 정보, 조합식, 아이콘을 **자동으로 읽어옵니다.**
+- 앞으로 `2.335`, `2.336` 같은 **새 버전 원랜디 맵을 내려받아도 앱을 업데이트할 필요 없이 자동으로 인식**해 최신 조합표로 바뀝니다.
+
+### 2. 실시간 보유 유닛 연동 & 조합 시뮬레이션
+- 게임에 들어가면 내가 뽑은 흔함·상위 유닛을 자동으로 세어 조합 진행률(%)을 실시간으로 계산합니다.
+- **풀이감 / 풀방깍 대시보드:** 현재 보유한 유닛들의 방어력 감소 합계, 최대 이동속도 감소(%), 스턴·유틸 유닛 수, 오로성, 변질 밴 현황을 상단에 바로 보여줍니다.
+- **초성 검색 & 즐겨찾기:** `ㄹㅂㅋ`(레베카), `ㄴㅁ`(나미)처럼 초성만 쳐도 바로 찾고, 자주 가는 유닛은 `★`로 고정할 수 있습니다.
+- **게임 밖에서도 연습 가능:** 워크래프트 3가 꺼져 있을 때는 흔함 유닛 아이콘을 좌클릭(`+1`)·우클릭(`-1`)해서 조합 연습을 해볼 수 있습니다.
+
+### 3. 게임 위 반투명 오버레이 & 퀵 명령어
+- **`⌥⌘O` (Option + Command + O):** 게임 화면 위에 반투명 조합도우미 오버레이를 즉시 열거나 닫습니다. (닫아두면 메모리를 거의 쓰지 않습니다.)
+- **`⌥⌘T` (Option + Command + T):** **클릭 투과 모드**를 켜면 오버레이가 떠 있어도 마우스 클릭이 그대로 게임으로 통과합니다.
+- **투명도 조절(40~100%)** 및 창 위치·크기 자동 기억을 지원합니다.
+- **자주 쓰는 퀵 명령어:** `-시야 160`, `-시야 180`, `-조합`, `-save`, `-확률` 등을 버튼 하나로 바로 입력할 수 있고, 원하는 명령어로 자유롭게 편집할 수 있습니다.
+
+### 4. ⚒ 1클릭 조합 명령어 입력
+- **기본 모드 (권한 불필요):** 조합표에서 `⚒` 버튼을 누르면 조합 명령어(예: `레베카조합`)가 자동으로 복사됩니다. 게임에서 `Enter → Ctrl+V → Enter`만 누르면 됩니다.
+- **채팅 자동 입력 (선택 켜기):** 앱에서 `⚒ 채팅 자동 입력`을 켜고 맥의 `손쉬운 사용` 권한을 허용하면, `⚒` 클릭 한 번으로 게임 채팅창 입력까지 자동으로 끝납니다.
+
+### 5. 🛡 페이탈 · 연결 끊김 방지 보호
+- **게임 중 연결 끊김 방지:** 워크래프트 3가 실행 중일 때 맥이 절전 상태나 네트워크 절약 모드로 빠지지 않도록 자동으로 보호해, 장시간 플레이 중 갑작스러운 배틀넷 연결 끊김을 줄여줍니다. (게임이 끝나면 자동 해제)
+- **워크 3 메모리 감시 & 페이탈 사전 경고:** 연판으로 워크래프트 3 메모리 사용량이 위험 수준(4~5 GB 이상)까지 올라가면 페이탈이 터지기 전에 상단 상태바와 도우미 화면에서 미리 알려줍니다.
+- **위험 설정 & 맥 멀티 주의 유닛 안내:** 페이탈이 잦은 리포지드 HD 그래픽 설정 시 클래식 모드를 안내해 주며, 맥 멀티플레이에서 튕김이 보고된 유닛(나미 전설, 가이몬)에는 주의 표시를 띄워줍니다.
+
+### 6. 🏆 클리어 기록 자동 저장 & 통계
+- 게임을 클리어하면 플레이 시간, 최종 보유 유닛, 세이브 코드를 **자동으로 기록**합니다. (원할 때 수동 저장도 가능)
+- **`기록 · 통계 보기`** 창에서 총 클리어 횟수, 최단·평균 클리어 타임을 보고, 날짜·유닛별 검색, 세이브 코드 1클릭 복사, 표(CSV) 내보내기를 할 수 있습니다.
+- **`Mac 로그인 시 자동 실행`**을 켜두면 맥을 켤 때마다 메뉴바에서 조용히 자동 실행됩니다.
+
+---
+
+## 설치 및 시작 방법
+
+1. **[ordr_helper_mac.zip (v0.5.0) 다운로드](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.0/ordr_helper_mac.zip)**를 눌러 파일을 내려받고 압축을 풉니다.
+2. **`ordr_helper_mac.app`**을 맥의 **응용 프로그램(`Applications`)** 폴더로 옮긴 뒤 실행합니다.
+   - 처음 실행 시 "확인되지 않은 개발자" 경고가 뜨면 `시스템 설정 → 개인정보 보호 및 보안 → 확인 없이 열기`를 누르거나, 터미널에서 `xattr -cr ordr_helper_mac.app`을 실행해 주세요.
+3. 워크래프트 3를 켜고 원랜디 게임을 시작하면 자동으로 연결됩니다. 게임 중 **`⌥⌘O`**를 눌러 오버레이를 띄우거나, 상태 창에서 **`브라우저로 열기`**를 눌러 듀얼 모니터에서도 편하게 볼 수 있습니다.
+
+---
+
+## 자주 묻는 질문
+
+**Q. 새 버전 원랜디 맵이 나오면 앱을 다시 받아야 하나요?**  
+아니요! 배틀넷에서 새 버전 `ORDR` 맵을 받거나 맵 폴더에 넣기만 하면, 앱이 자동으로 최신 맵을 찾아 유닛·조합식·아이콘을 갱신합니다.
+
+**Q. 게임 정지 위험은 없나요?**  
+게임 파일을 수정하거나 게임에 기능을 주입하지 않고, 화면에 보여줄 정보만 **읽기 전용**으로 확인하는 안전한 방식입니다.
+
+**Q. 듀얼 모니터로 크게 보고 싶어요.**  
+상태 창의 **`브라우저로 열기`** 버튼을 누르시면 사파리·크롬에서도 똑같은 조합도우미를 넓은 화면으로 보실 수 있습니다.
+
+**Q. 게임과 연동이 안 된다고 뜰 때는요?**  
+워크래프트 3와 이 앱을 같은 맥 계정으로 실행했는지 확인하고, 워크래프트 3를 껐다 켠 뒤 메뉴에서 **`오프셋 재스캔`**을 눌러주세요.
+
+---
+
+## 안내 및 면책 사항
+
+- 본 프로그램은 Blizzard Entertainment 등 외부 서비스와 공식 제휴되지 않은 **비공식 무료 오픈소스(MIT)** 프로젝트입니다.
+- 게임 파일 수정이나 게임 데이터 변조를 전혀 하지 않는 **100% 읽기 전용** 방식으로 동작합니다.
+- 본 프로그램은 Blizzard Entertainment가 공식 보증하는 소프트웨어가 아니며, 사용에 따른 최종 책임은 사용자 본인에게 있습니다.

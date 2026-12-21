@@ -1,0 +1,1892 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORDR 로컬 조합도우미 · ordr_helper_mac</title>
+<style>
+:root {
+  --bg: #0b1018;
+  --bg-2: #111824;
+  --card: #161f2e;
+  --card-hover: #1d293c;
+  --border: #253349;
+  --border-hi: #364b6b;
+  --text: #e8eef7;
+  --muted: #8ea0b8;
+  --dim: #5e708a;
+  --accent: #38bdf8;
+  --green: #22c55e;
+  --green-bg: rgba(34, 197, 94, 0.14);
+  --amber: #f59e0b;
+  --red: #ef4444;
+  --cyan: #06b6d4;
+  --radius: 10px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: none; }
+
+/* App Shell */
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* Header */
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.conn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: rgba(100,116,139,0.18);
+  border: 1px solid rgba(100,116,139,0.35);
+  color: #cbd5e1;
+}
+.conn-pill.live {
+  background: rgba(34,197,94,0.15);
+  border-color: rgba(34,197,94,0.45);
+  color: #4ade80;
+}
+.conn-pill.lobby {
+  background: rgba(245,158,11,0.15);
+  border-color: rgba(245,158,11,0.45);
+  color: #fbbf24;
+}
+.dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: currentColor;
+}
+.conn-pill.live .dot { animation: pulse 1.8s infinite; }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+.map-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(56,189,248,0.10);
+  border: 1px solid rgba(56,189,248,0.28);
+  color: #7dd3fc;
+  font-size: 11px;
+  font-weight: 600;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.header-spacer { flex: 1; }
+.hdr-btn {
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--text);
+  transition: background .12s, border-color .12s;
+}
+.hdr-btn:hover { background: var(--card-hover); border-color: var(--border-hi); }
+.hdr-btn.active {
+  background: rgba(56,189,248,0.18);
+  border-color: rgba(56,189,248,0.55);
+  color: #7dd3fc;
+}
+.hdr-btn.danger:hover { border-color: rgba(239,68,68,0.55); color: #fca5a5; }
+
+/* Stats Strip (풀이감 / 풀방깍 대시보드) */
+.stats-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: #0e141f;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.stats-strip::-webkit-scrollbar { display: none; }
+.stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.stat-chip .k { color: var(--muted); font-weight: 500; }
+.stat-chip .v { font-weight: 700; color: var(--text); }
+.stat-chip.good { border-color: rgba(34,197,94,0.45); background: rgba(34,197,94,0.10); }
+.stat-chip.good .v { color: #4ade80; }
+.stat-chip.warn { border-color: rgba(245,158,11,0.45); background: rgba(245,158,11,0.10); }
+.stat-chip.warn .v { color: #fbbf24; }
+.stat-chip.ban { border-color: rgba(239,68,68,0.45); background: rgba(239,68,68,0.12); color: #fca5a5; }
+
+/* Owned Base Units Dock (흔함 9종 + 보유 상위 유닛) */
+.hand-dock {
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--border);
+  padding: 7px 12px;
+  flex-shrink: 0;
+}
+.hand-dock.collapsed .hand-body { display: none; }
+.hand-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.hand-dock.collapsed .hand-head { margin-bottom: 0; }
+.hand-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hand-hint { font-weight: 500; color: var(--dim); font-size: 10.5px; }
+.common-row {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(38px, 1fr));
+  gap: 5px;
+}
+.c-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 2px 3px;
+  border-radius: 7px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  transition: transform .08s, border-color .12s, background .12s;
+  cursor: pointer;
+}
+.c-tile:hover { background: var(--card-hover); border-color: var(--border-hi); }
+.c-tile:active { transform: scale(0.96); }
+.c-tile.has {
+  border-color: rgba(56,189,248,0.65);
+  background: rgba(56,189,248,0.11);
+}
+.c-tile .ico-wrap { position: relative; width: 32px; height: 32px; }
+.c-tile img, .c-tile .ico-fb {
+  width: 32px; height: 32px; border-radius: 5px; display: block;
+}
+.c-tile .cnt {
+  position: absolute;
+  top: -4px; right: -5px;
+  min-width: 17px; height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #0ea5e9;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.6);
+  font-variant-numeric: tabular-nums;
+}
+.c-tile:not(.has) .cnt { display: none; }
+.c-tile .nm {
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--muted);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.c-tile.has .nm { color: var(--text); font-weight: 600; }
+
+.owned-high-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+.owned-high-row:empty { display: none; }
+.oh-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px 2px 3px;
+  border-radius: 6px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.oh-chip:hover { border-color: var(--border-hi); background: var(--card-hover); }
+.oh-chip img, .oh-chip .ico-fb { width: 20px; height: 20px; border-radius: 4px; }
+.oh-chip .q { font-weight: 800; color: #38bdf8; font-variant-numeric: tabular-nums; }
+
+/* Filter & Search Controls */
+.controls {
+  padding: 8px 12px 6px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.search-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.search-box {
+  flex: 1;
+  position: relative;
+}
+.search-box input {
+  width: 100%;
+  padding: 6px 28px 6px 10px;
+  border-radius: 7px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  outline: none;
+  font-size: 12.5px;
+}
+.search-box input:focus { border-color: var(--accent); }
+.search-box input::placeholder { color: var(--dim); }
+.search-clear {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  color: var(--muted); font-size: 14px; padding: 2px 4px; display: none;
+}
+.search-clear.show { display: block; }
+.sort-sel {
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  outline: none;
+}
+
+.tier-tabs, .attr-pills {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tier-tabs::-webkit-scrollbar, .attr-pills::-webkit-scrollbar { display: none; }
+
+.tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all .1s;
+}
+.tab-btn:hover { color: var(--text); border-color: var(--border-hi); }
+.tab-btn.active {
+  color: #fff;
+  background: var(--tc, #2563eb);
+  border-color: var(--tc, #3b82f6);
+}
+.tab-btn .rdy-dot {
+  background: #22c55e;
+  color: #052e16;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pill-btn {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.pill-btn:hover { border-color: var(--border-hi); color: var(--text); }
+.pill-btn.active {
+  background: rgba(56,189,248,0.18);
+  border-color: rgba(56,189,248,0.65);
+  color: #7dd3fc;
+}
+.pill-btn.ready-pill.active {
+  background: rgba(34,197,94,0.20);
+  border-color: rgba(34,197,94,0.7);
+  color: #4ade80;
+}
+
+/* Main Split Workspace */
+.workspace {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+.grid-pane {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 12px 24px;
+}
+.grid-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.unit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(218px, 1fr));
+  gap: 8px;
+}
+
+/* Unit Card */
+.u-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius);
+  background: var(--card);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: border-color .12s, background .12s, transform .08s;
+}
+.u-card:hover { background: var(--card-hover); border-color: var(--border-hi); }
+.u-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.u-card.direct-ready {
+  border-color: rgba(34,197,94,0.72);
+  background: linear-gradient(135deg, rgba(34,197,94,0.12), var(--card) 60%);
+}
+.u-card.chain-ready {
+  border-color: rgba(6,182,212,0.58);
+  background: linear-gradient(135deg, rgba(6,182,212,0.10), var(--card) 60%);
+}
+.u-card.banned {
+  opacity: 0.55;
+  border-color: rgba(239,68,68,0.55);
+}
+.u-top {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+}
+.u-ico {
+  position: relative;
+  width: 46px; height: 46px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  border: 2px solid var(--tc, #475569);
+  overflow: hidden;
+  background: #0f172a;
+}
+.u-ico img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.ico-fb {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 100%;
+  font-weight: 800; font-size: 14px;
+  color: #fff;
+  background: linear-gradient(135deg, var(--tc, #475569), #1e293b);
+}
+.u-own-badge {
+  position: absolute;
+  bottom: 0; right: 0;
+  padding: 0 4px;
+  background: rgba(14,165,233,0.92);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  border-top-left-radius: 4px;
+}
+.u-info { flex: 1; min-width: 0; }
+.u-name-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.u-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.fav-btn {
+  font-size: 13px;
+  color: var(--dim);
+  padding: 0 2px;
+  line-height: 1;
+}
+.fav-btn.on { color: #facc15; }
+.u-sub {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  flex-wrap: wrap;
+}
+.tier-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: #fff;
+  background: var(--tc, #475569);
+}
+.attr-mini {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(148,163,184,0.14);
+  color: #cbd5e1;
+}
+.attr-mini.mag { background: rgba(59,130,246,0.22); color: #93c5fd; }
+.attr-mini.phy { background: rgba(239,68,68,0.22); color: #fca5a5; }
+.attr-mini.arm { background: rgba(249,115,22,0.22); color: #fdba74; }
+.attr-mini.slw { background: rgba(6,182,212,0.22); color: #67e8f9; }
+.attr-mini.stn { background: rgba(234,179,8,0.22); color: #fde047; }
+.attr-mini.utl { background: rgba(34,197,94,0.20); color: #86efac; }
+.attr-mini.ban { background: rgba(239,68,68,0.35); color: #fecaca; }
+
+.u-prog-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.prog-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148,163,184,0.15);
+  overflow: hidden;
+}
+.prog-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #38bdf8;
+  transition: width .15s;
+}
+.u-card.direct-ready .prog-fill { background: #22c55e; }
+.u-card.chain-ready .prog-fill { background: #06b6d4; }
+.prog-txt {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.u-card.direct-ready .prog-txt { color: #4ade80; }
+.u-card.chain-ready .prog-txt { color: #22d3ee; }
+
+.craft-btn {
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(34,197,94,0.22);
+  border: 1px solid rgba(34,197,94,0.65);
+  color: #86efac;
+  white-space: nowrap;
+}
+.craft-btn:hover { background: rgba(34,197,94,0.38); color: #fff; }
+
+/* Detail Drawer (Side Panel on wide screens, Slide-over on narrow overlay) */
+.detail-pane {
+  width: 360px;
+  max-width: 100%;
+  background: var(--bg-2);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.detail-pane.hidden { display: none; }
+@media (max-width: 820px) {
+  .detail-pane {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    border-left: none;
+    z-index: 20;
+  }
+}
+.detail-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  background: #131c2b;
+  flex-shrink: 0;
+}
+.detail-close {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+}
+.detail-close:hover { border-color: var(--border-hi); }
+.detail-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.d-section {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 10px;
+}
+.d-sec-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.d-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.d-stat {
+  background: var(--bg-2);
+  border-radius: 6px;
+  padding: 5px 6px;
+  text-align: center;
+}
+.d-stat .l { font-size: 10px; color: var(--dim); }
+.d-stat .v { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.chat-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chat-cmd-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 7px;
+  background: rgba(34,197,94,0.18);
+  border: 1px solid rgba(34,197,94,0.55);
+  color: #86efac;
+  font-size: 12px;
+  font-weight: 700;
+}
+.chat-cmd-btn:hover { background: rgba(34,197,94,0.32); color: #fff; }
+
+.cond-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+.cond-chip {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(245,158,11,0.16);
+  border: 1px solid rgba(245,158,11,0.4);
+  color: #fcd34d;
+}
+.missing-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.miss-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px 3px 4px;
+  border-radius: 6px;
+  background: rgba(239,68,68,0.12);
+  border: 1px solid rgba(239,68,68,0.38);
+  font-size: 11px;
+  cursor: pointer;
+}
+.miss-chip:hover { border-color: rgba(239,68,68,0.7); }
+.miss-chip img, .miss-chip .ico-fb { width: 20px; height: 20px; border-radius: 4px; }
+.miss-chip .mq { color: #fca5a5; font-weight: 800; }
+
+/* Recursive Recipe Tree */
+.tree-node {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  margin-top: 3px;
+  background: rgba(15,23,42,0.55);
+  border-left: 2px solid var(--border);
+  cursor: pointer;
+}
+.tree-node:hover { background: var(--card-hover); }
+.tree-node.ok { border-left-color: #22c55e; }
+.tree-node.sub-ok { border-left-color: #06b6d4; }
+.tree-node.miss { border-left-color: #ef4444; }
+.tree-node img, .tree-node .ico-fb { width: 22px; height: 22px; border-radius: 4px; flex-shrink: 0; }
+.tree-node .tn-name { flex: 1; font-size: 11.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-node .tn-st { font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tree-node.ok .tn-st { color: #4ade80; }
+.tree-node.sub-ok .tn-st { color: #22d3ee; }
+.tree-node.miss .tn-st { color: #fca5a5; }
+.tree-children { margin-left: 14px; padding-left: 6px; border-left: 1px dashed #2a3952; }
+
+/* Upgrade targets */
+.up-list { display: flex; flex-wrap: wrap; gap: 5px; }
+.up-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 4px;
+  border-radius: 6px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  cursor: pointer;
+}
+.up-chip:hover { border-color: var(--accent); }
+.up-chip img, .up-chip .ico-fb { width: 22px; height: 22px; border-radius: 4px; }
+
+/* Skill cards */
+.sk-item {
+  padding: 7px 8px;
+  border-radius: 6px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  margin-top: 6px;
+}
+.sk-item:first-of-type { margin-top: 0; }
+.sk-name { font-size: 12px; font-weight: 700; color: #fde68a; margin-bottom: 3px; }
+.sk-desc { font-size: 11px; color: #cbd5e1; white-space: pre-wrap; word-break: keep-all; user-select: text; }
+
+/* Sim qty controls inside detail */
+.sim-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 5px;
+}
+.sim-ctrl button {
+  width: 20px; height: 20px; border-radius: 4px;
+  background: var(--card); font-weight: 800; font-size: 13px;
+}
+.sim-ctrl button:hover { background: var(--card-hover); }
+.sim-ctrl span { min-width: 18px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Toast */
+.toast {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(56,189,248,0.55);
+  color: #e0f2fe;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .16s, transform .16s;
+  z-index: 50;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+.empty-state {
+  text-align: center;
+  padding: 40px 16px;
+  color: var(--muted);
+}
+.empty-state h3 { color: var(--text); margin-bottom: 6px; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Header -->
+  <div class="header">
+    <div id="connPill" class="conn-pill"><span class="dot"></span><span id="connText">연결 대기</span></div>
+    <div id="mapBadge" class="map-badge" title="자동 감지된 ORDR 맵">맵 로딩 중…</div>
+    <div class="header-spacer"></div>
+    <button id="modeBtn" class="hdr-btn" title="실시간 WC3 연동 / 수동 시뮬레이션 전환">수동 시뮬</button>
+    <button id="resetBtn" class="hdr-btn danger" title="수동 입력 초기화">초기화</button>
+  </div>
+
+  <!-- Live Team Stats Strip -->
+  <div id="statsStrip" class="stats-strip"></div>
+
+  <!-- Owned Base Units Dock (흔함 9종 + 보유 상위 유닛) -->
+  <div id="handDock" class="hand-dock">
+    <div class="hand-head">
+      <div class="hand-title">
+        <span>보유 패 · 흔함 9종</span>
+        <span id="handHint" class="hand-hint">좌클릭 +1 · 우클릭 -1</span>
+      </div>
+      <button id="toggleHandBtn" class="hdr-btn" style="padding:2px 7px;font-size:10.5px;">접기</button>
+    </div>
+    <div class="hand-body">
+      <div id="commonRow" class="common-row"></div>
+      <div id="ownedHighRow" class="owned-high-row"></div>
+    </div>
+  </div>
+
+  <!-- Filters & Search -->
+  <div class="controls">
+    <div class="search-row">
+      <div class="search-box">
+        <input id="searchInput" type="text" placeholder="유닛명 · 초성(ㄹㅂㅋ) · 명령어 · 스킬 검색…" autocomplete="off">
+        <button id="searchClear" class="search-clear" title="지우기">×</button>
+      </div>
+      <select id="sortSel" class="sort-sel">
+        <option value="pct">조합률 높은순</option>
+        <option value="tier">등급 높은순</option>
+        <option value="armor">방깍 높은순</option>
+        <option value="slow">이감 높은순</option>
+        <option value="name">이름순</option>
+      </select>
+    </div>
+    <div id="tierTabs" class="tier-tabs"></div>
+    <div id="attrPills" class="attr-pills"></div>
+  </div>
+
+  <!-- Workspace: Unit Grid + Detail Drawer -->
+  <div class="workspace">
+    <div class="grid-pane">
+      <div class="grid-meta">
+        <span id="resultCount">불러오는 중…</span>
+        <span id="readySummary"></span>
+      </div>
+      <div id="unitGrid" class="unit-grid"></div>
+    </div>
+    <aside id="detailPane" class="detail-pane hidden">
+      <div class="detail-head">
+        <button id="detailClose" class="detail-close">← 목록</button>
+        <div id="detailTitle" style="flex:1;min-width:0;font-weight:700;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+        <button id="detailFav" class="fav-btn" style="font-size:16px;" title="즐겨찾기">★</button>
+      </div>
+      <div id="detailBody" class="detail-body"></div>
+    </aside>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const TIER_META = {
+    transcendent: { label: '초월', color: '#eab308', rank: 12 },
+    immortal:     { label: '불멸', color: '#f43f5e', rank: 11 },
+    eternal:      { label: '영원', color: '#a855f7', rank: 10 },
+    limited:      { label: '제한', color: '#14b8a6', rank: 9 },
+    mythic:       { label: '신비', color: '#ec4899', rank: 8 },
+    altered:      { label: '변화', color: '#f97316', rank: 7 },
+    distorted:    { label: '왜곡', color: '#d946ef', rank: 6 },
+    hidden:       { label: '히든', color: '#3b82f6', rank: 5 },
+    legend:       { label: '전설', color: '#ef4444', rank: 4 },
+    rare:         { label: '희귀', color: '#8b5cf6', rank: 3 },
+    special:      { label: '특별', color: '#0284c7', rank: 2 },
+    uncommon:     { label: '안흔함', color: '#16a34a', rank: 1 },
+    common:       { label: '흔함', color: '#64748b', rank: 0 },
+    token:        { label: '기타', color: '#475569', rank: -1 },
+  };
+
+  const TIER_ORDER = [
+    'all', 'transcendent', 'immortal', 'eternal', 'limited', 'mythic',
+    'hidden', 'legend', 'altered', 'distorted', 'rare', 'special', 'uncommon'
+  ];
+
+  const ATTR_FILTERS = [
+    { id: 'ready',   label: '✓ 조합 가능', cls: 'ready-pill' },
+    { id: 'fav',     label: '★ 즐겨찾기' },
+    { id: 'magic',   label: '🔵 마딜' },
+    { id: 'phys',    label: '🔴 물딜' },
+    { id: 'armor',   label: '🛡 방깍' },
+    { id: 'slow',    label: '❄ 이감' },
+    { id: 'stun',    label: '⚡ 스턴' },
+    { id: 'magicAmp',label: '✨ 마증/마방' },
+    { id: 'utility', label: '🧭 탐색/유틸' },
+  ];
+
+  const CHOSEONG = [
+    'ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'
+  ];
+
+  function toChoseong(str) {
+    let out = '';
+    for (let i = 0; i < str.length; i++) {
+      const code = str.charCodeAt(i);
+      if (code >= 0xAC00 && code <= 0xD7A3) {
+        out += CHOSEONG[Math.floor((code - 0xAC00) / 588)];
+      } else {
+        out += str[i].toLowerCase();
+      }
+    }
+    return out;
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({
+      '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+    }[c]));
+  }
+
+  function iconHtml(u, ver) {
+    const tm = TIER_META[u.tier] || TIER_META.token;
+    if (u.hasIcon) {
+      return `<img src="/api/icons/${encodeURIComponent(u.id)}.png?v=${encodeURIComponent(ver)}" alt="" loading="lazy">`;
+    }
+    const ch = (u.name || u.id).slice(0, 2);
+    return `<div class="ico-fb" style="--tc:${tm.color}">${esc(ch)}</div>`;
+  }
+
+  // State
+  let catalog = null;
+  let recipesByTarget = new Map();
+  let memIdToUnitId = new Map();
+  let commonIds = [];
+  let targetIds = [];
+  let searchIndex = new Map();
+
+  const MAC_DESYNC_WARN_IDS = new Set(['h02P', 'h0BG']); // 나미 전설, 가이몬 (맥 멀티 튕김 주의)
+
+  let liveState = {
+    attached: false,
+    inGame: false,
+    guardEnabled: true,
+    guardActive: false,
+    wc3MemMb: 0,
+    wc3HdWarning: false,
+    units: {},
+    banned: [],
+    gorosei: [],
+    abilities: [],
+    ownedTotal: 0,
+    mapVersion: '',
+    mapLabel: '',
+    mapStatus: '',
+  };
+
+  let simMode = false;
+  let manualUnits = {};
+  let activeTier = 'all';
+  let activeAttrs = new Set();
+  let searchQuery = '';
+  let sortBy = 'pct';
+  let selectedUnitId = null;
+  let favorites = new Set();
+  try {
+    const savedFavs = JSON.parse(localStorage.getItem('ordr_helper_favs') || '[]');
+    if (Array.isArray(savedFavs)) favorites = new Set(savedFavs);
+  } catch (_) {}
+
+  let lastCatalogVersion = '';
+  let lastRenderSig = '';
+  let toastTimer = null;
+
+  // DOM refs
+  const $connPill = document.getElementById('connPill');
+  const $connText = document.getElementById('connText');
+  const $mapBadge = document.getElementById('mapBadge');
+  const $modeBtn = document.getElementById('modeBtn');
+  const $resetBtn = document.getElementById('resetBtn');
+  const $statsStrip = document.getElementById('statsStrip');
+  const $handDock = document.getElementById('handDock');
+  const $handHint = document.getElementById('handHint');
+  const $toggleHandBtn = document.getElementById('toggleHandBtn');
+  const $commonRow = document.getElementById('commonRow');
+  const $ownedHighRow = document.getElementById('ownedHighRow');
+  const $searchInput = document.getElementById('searchInput');
+  const $searchClear = document.getElementById('searchClear');
+  const $sortSel = document.getElementById('sortSel');
+  const $tierTabs = document.getElementById('tierTabs');
+  const $attrPills = document.getElementById('attrPills');
+  const $resultCount = document.getElementById('resultCount');
+  const $readySummary = document.getElementById('readySummary');
+  const $unitGrid = document.getElementById('unitGrid');
+  const $detailPane = document.getElementById('detailPane');
+  const $detailClose = document.getElementById('detailClose');
+  const $detailTitle = document.getElementById('detailTitle');
+  const $detailFav = document.getElementById('detailFav');
+  const $detailBody = document.getElementById('detailBody');
+  const $toast = document.getElementById('toast');
+
+  function showToast(msg) {
+    $toast.textContent = msg;
+    $toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $toast.classList.remove('show'), 2200);
+  }
+
+  function saveFavs() {
+    try { localStorage.setItem('ordr_helper_favs', JSON.stringify([...favorites])); } catch (_) {}
+  }
+
+  function isLiveControlled() {
+    return liveState.inGame && !simMode;
+  }
+
+  function getActiveInventory() {
+    if (isLiveControlled()) {
+      const inv = {};
+      for (const [memCode, cnt] of Object.entries(liveState.units || {})) {
+        const uid = memIdToUnitId.get(memCode);
+        if (uid && cnt > 0) inv[uid] = (inv[uid] || 0) + cnt;
+      }
+      return inv;
+    }
+    return manualUnits;
+  }
+
+  function getBannedSet() {
+    const s = new Set();
+    for (const memCode of (liveState.banned || [])) {
+      const uid = memIdToUnitId.get(memCode);
+      if (uid) s.add(uid);
+    }
+    return s;
+  }
+
+  // Recursive Recipe Solver (prevents double-counting shared owned materials)
+  function evaluateRecipe(recipe, baseInv) {
+    const avail = Object.assign({}, baseInv);
+    const missingLeaves = {};
+
+    // Check immediate direct craft readiness (all direct ingredients already owned)
+    const directCheckAvail = Object.assign({}, baseInv);
+    let directReady = recipe.ingredients.length > 0;
+    for (const ing of recipe.ingredients) {
+      const have = directCheckAvail[ing.id] || 0;
+      if (have < ing.qty) {
+        directReady = false;
+        break;
+      }
+      directCheckAvail[ing.id] = have - ing.qty;
+    }
+
+    function resolveNode(uid, needQty, visited) {
+      const haveDirect = Math.min(needQty, avail[uid] || 0);
+      if (haveDirect > 0) avail[uid] = (avail[uid] || 0) - haveDirect;
+      const rem = needQty - haveDirect;
+
+      const subRecipes = recipesByTarget.get(uid);
+      if (rem === 0) {
+        const weight = estimateLeafWeight(uid, new Set());
+        return {
+          id: uid,
+          need: needQty,
+          have: haveDirect,
+          status: 'ok',
+          totalLeaf: weight * needQty,
+          satLeaf: weight * needQty,
+          children: [],
+        };
+      }
+
+      if (!subRecipes || subRecipes.length === 0 || visited.has(uid)) {
+        missingLeaves[uid] = (missingLeaves[uid] || 0) + rem;
+        return {
+          id: uid,
+          need: needQty,
+          have: haveDirect,
+          status: 'miss',
+          totalLeaf: needQty,
+          satLeaf: haveDirect,
+          children: [],
+        };
+      }
+
+      const nextVisited = new Set(visited);
+      nextVisited.add(uid);
+      // Use primary recipe for sub-nodes
+      const r = subRecipes[0];
+      const children = [];
+      let totalLeaf = 0;
+      let satLeaf = 0;
+      if (haveDirect > 0) {
+        const w = estimateLeafWeight(uid, new Set());
+        totalLeaf += w * haveDirect;
+        satLeaf += w * haveDirect;
+      }
+      for (const ing of r.ingredients) {
+        const ch = resolveNode(ing.id, ing.qty * rem, nextVisited);
+        children.push(ch);
+        totalLeaf += ch.totalLeaf;
+        satLeaf += ch.satLeaf;
+      }
+      const subReady = totalLeaf > 0 && satLeaf >= totalLeaf;
+      return {
+        id: uid,
+        need: needQty,
+        have: haveDirect,
+        status: subReady ? 'sub-ok' : 'miss',
+        totalLeaf,
+        satLeaf,
+        children,
+      };
+    }
+
+    const visited = new Set([recipe.target]);
+    const children = [];
+    let totalLeaf = 0;
+    let satLeaf = 0;
+    for (const ing of recipe.ingredients) {
+      const ch = resolveNode(ing.id, ing.qty, visited);
+      children.push(ch);
+      totalLeaf += ch.totalLeaf;
+      satLeaf += ch.satLeaf;
+    }
+
+    const hasUnitIngs = recipe.ingredients.length > 0;
+    const pct = hasUnitIngs
+      ? (totalLeaf > 0 ? Math.min(100, Math.floor((satLeaf / totalLeaf) * 100)) : 0)
+      : 0;
+    const chainReady = hasUnitIngs && pct === 100;
+    const missingTotal = Object.values(missingLeaves).reduce((a, b) => a + b, 0);
+
+    return {
+      recipe,
+      hasUnitIngs,
+      pct,
+      directReady,
+      chainReady,
+      missingLeaves,
+      missingTotal,
+      children,
+    };
+  }
+
+  const leafWeightMemo = new Map();
+  function estimateLeafWeight(uid, visited) {
+    if (leafWeightMemo.has(uid)) return leafWeightMemo.get(uid);
+    if (visited.has(uid)) return 1;
+    const recs = recipesByTarget.get(uid);
+    if (!recs || recs.length === 0) {
+      leafWeightMemo.set(uid, 1);
+      return 1;
+    }
+    visited.add(uid);
+    let sum = 0;
+    for (const ing of recs[0].ingredients) {
+      sum += estimateLeafWeight(ing.id, visited) * ing.qty;
+    }
+    const w = Math.max(1, sum);
+    leafWeightMemo.set(uid, w);
+    return w;
+  }
+
+  function evaluateTarget(uid, inv) {
+    const recs = recipesByTarget.get(uid);
+    if (!recs || recs.length === 0) return null;
+    let best = null;
+    for (const r of recs) {
+      const ev = evaluateRecipe(r, inv);
+      if (!best
+        || (ev.directReady && !best.directReady)
+        || (ev.directReady === best.directReady && ev.pct > best.pct)
+      ) {
+        best = ev;
+      }
+    }
+    return best;
+  }
+
+  // Indexing loaded catalog
+  function indexCatalog(cat) {
+    catalog = cat;
+    recipesByTarget = new Map();
+    memIdToUnitId = new Map();
+    leafWeightMemo.clear();
+    searchIndex = new Map();
+
+    for (const u of Object.values(cat.units || {})) {
+      if (u.memId) memIdToUnitId.set(u.memId, u.id);
+      const hay = [
+        u.name,
+        u.fullName,
+        ...(u.chat || []),
+        ...(u.skills || []).map(s => s.name + ' ' + s.desc),
+      ].join(' ').toLowerCase();
+      searchIndex.set(u.id, {
+        text: hay,
+        cho: toChoseong(u.name + ' ' + (u.chat || []).join(' ')),
+      });
+    }
+
+    for (const r of (cat.recipes || [])) {
+      if (!recipesByTarget.has(r.target)) recipesByTarget.set(r.target, []);
+      recipesByTarget.get(r.target).push(r);
+    }
+
+    // Order the 9 iconic Common units in standard ORDR order (루피, 조로, 나미, 우솝, 상디, 쵸파, 버기, 총병, 칼병)
+    const commonOrder = ['h003','h002','h001','h007','h004','h008','h005','h009','h006'];
+    const allCommon = Object.values(cat.units || {})
+      .filter(u => u.tier === 'common')
+      .map(u => u.id);
+    commonIds = commonOrder.filter(id => cat.units[id]);
+    for (const id of allCommon) {
+      if (!commonIds.includes(id)) commonIds.push(id);
+    }
+
+    targetIds = [...recipesByTarget.keys()].filter(id => cat.units[id]);
+  }
+
+  // Post chat command to local Rust server (same-origin POST + X-ORDR-Local header)
+  async function sendCraftCommand(cmd) {
+    try {
+      const resp = await fetch('/api/postchat/' + encodeURIComponent(cmd), {
+        method: 'POST',
+        headers: { 'X-ORDR-Local': '1' },
+      });
+      const data = await resp.json();
+      if (data && data.ok) {
+        const modeTxt = data.mode === 'typed' ? '워3 채팅 자동 입력됨' : '클립보드에 복사됨 (Enter → Ctrl+V)';
+        showToast(`⚒ '${data.command}' ${modeTxt}`);
+      } else {
+        showToast('명령어 전송 실패');
+      }
+    } catch (_) {
+      showToast('로컬 브릿지 연결 오류');
+    }
+  }
+
+  // Renderers
+  function renderHeader() {
+    $connPill.className = 'conn-pill' + (liveState.inGame ? ' live' : liveState.attached ? ' lobby' : '');
+    if (liveState.inGame) {
+      $connText.textContent = simMode
+        ? `시뮬레이션 (WC3 ${liveState.ownedTotal}기)`
+        : `LIVE · ${liveState.ownedTotal}기`;
+    } else if (liveState.attached) {
+      $connText.textContent = 'WC3 로비';
+    } else {
+      $connText.textContent = '시뮬레이션 모드';
+    }
+
+    if (catalog && catalog.ready) {
+      $mapBadge.textContent = `🗺 ${catalog.mapLabel}`;
+      $mapBadge.title = `${catalog.mapName} (${catalog.unitCount}유닛 · ${catalog.recipeCount}조합 · ${catalog.iconCount}아이콘)`;
+    } else {
+      $mapBadge.textContent = liveState.mapStatus || '맵 탐색 중…';
+    }
+
+    if (liveState.inGame) {
+      $modeBtn.style.display = '';
+      $modeBtn.textContent = simMode ? 'LIVE 복귀' : '수동 시뮬';
+      $modeBtn.classList.toggle('active', simMode);
+    } else {
+      $modeBtn.style.display = 'none';
+    }
+    $resetBtn.style.display = isLiveControlled() ? 'none' : '';
+    $handHint.textContent = isLiveControlled()
+      ? '실시간 WC3 보유 유닛 자동 연동'
+      : '좌클릭 +1 · 우클릭 -1';
+  }
+
+  function renderStats(inv, bannedSet) {
+    if (!catalog || !catalog.ready) {
+      $statsStrip.innerHTML = '';
+      return;
+    }
+    let totalOwned = 0;
+    let totalArmor = 0;
+    let maxSlow = 0;
+    let stunCount = 0;
+    let utilCount = 0;
+    const seenArmor = new Set();
+
+    for (const [uid, cnt] of Object.entries(inv)) {
+      if (cnt <= 0) continue;
+      totalOwned += cnt;
+      const u = catalog.units[uid];
+      if (!u) continue;
+      if (u.armor > 0 && !seenArmor.has(uid)) {
+        seenArmor.add(uid);
+        totalArmor += u.armor;
+      }
+      if (u.slow > maxSlow) maxSlow = u.slow;
+      if (u.stun) stunCount += 1;
+      if (u.utility) utilCount += 1;
+    }
+
+    const armorCls = totalArmor >= 90 ? 'good' : totalArmor >= 40 ? 'warn' : '';
+    const slowCls = maxSlow >= 40 ? 'good' : maxSlow >= 20 ? 'warn' : '';
+    let html = `
+      <div class="stat-chip"><span class="k">보유</span><span class="v">${totalOwned}기</span></div>
+      <div class="stat-chip ${armorCls}"><span class="k">방깍 합</span><span class="v">-${totalArmor}</span></div>
+      <div class="stat-chip ${slowCls}"><span class="k">최대 이감</span><span class="v">${maxSlow}%</span></div>
+      <div class="stat-chip"><span class="k">스턴</span><span class="v">${stunCount}종</span></div>
+      <div class="stat-chip"><span class="k">유틸</span><span class="v">${utilCount}종</span></div>
+    `;
+    if (liveState.gorosei && liveState.gorosei.length > 0) {
+      html += `<div class="stat-chip warn"><span class="k">오로성</span><span class="v">${esc(liveState.gorosei.join('·'))}</span></div>`;
+    }
+    if (bannedSet.size > 0) {
+      html += `<div class="stat-chip ban"><span class="k">변질 밴</span><span class="v">${bannedSet.size}종</span></div>`;
+    }
+    if (liveState.guardEnabled) {
+      const gCls = liveState.guardActive ? 'good' : '';
+      const gTxt = liveState.guardActive ? '연결 보호 활성' : '연결 보호 대기';
+      html += `<div class="stat-chip ${gCls}" title="게임 중 맥 절전·네트워크 끊김 차단 및 메모리 감시"><span class="k">🛡</span><span class="v">${gTxt}</span></div>`;
+    }
+    if (liveState.attached && liveState.wc3MemMb > 0) {
+      const gb = (liveState.wc3MemMb / 1024).toFixed(1);
+      const mCls = liveState.wc3MemMb >= 5000 ? 'ban' : liveState.wc3MemMb >= 3800 ? 'warn' : 'good';
+      const mNote = liveState.wc3MemMb >= 5000 ? ' 페이탈 주의!' : liveState.wc3MemMb >= 3800 ? ' 주의' : '';
+      html += `<div class="stat-chip ${mCls}" title="워크래프트3 실시간 메모리 사용량 (장시간 플레이로 5GB 이상 올라가면 다음 판 전 재실행 권장)"><span class="k">워3 RAM</span><span class="v">${gb}GB${mNote}</span></div>`;
+    }
+    if (liveState.wc3HdWarning) {
+      html += `<div class="stat-chip warn" title="리포지드 HD 그래픽은 페이탈 발생률이 높습니다. 클래식 그래픽을 권장합니다."><span class="k">⚠</span><span class="v">HD모드 페이탈 주의</span></div>`;
+    }
+    $statsStrip.innerHTML = html;
+  }
+
+  function renderHandDock(inv) {
+    if (!catalog || !catalog.ready) return;
+    const ver = catalog.version;
+    $commonRow.innerHTML = commonIds.map(id => {
+      const u = catalog.units[id];
+      const cnt = inv[id] || 0;
+      const shortNm = u.name
+        .replace('몽키.D.', '').replace('롤로노아 ', '').replace('토니토니 ', '')
+        .replace('해군 ', '');
+      return `
+        <div class="c-tile ${cnt > 0 ? 'has' : ''}" data-cid="${esc(id)}" title="${esc(u.name)} (보유 ${cnt})">
+          <div class="ico-wrap">
+            ${iconHtml(u, ver)}
+            <span class="cnt">${cnt}</span>
+          </div>
+          <span class="nm">${esc(shortNm)}</span>
+        </div>`;
+    }).join('');
+
+    const highOwned = Object.entries(inv)
+      .filter(([id, cnt]) => cnt > 0 && catalog.units[id] && catalog.units[id].tier !== 'common')
+      .sort((a, b) => {
+        const ra = (TIER_META[catalog.units[a[0]].tier] || TIER_META.token).rank;
+        const rb = (TIER_META[catalog.units[b[0]].tier] || TIER_META.token).rank;
+        return rb - ra;
+      });
+
+    $ownedHighRow.innerHTML = highOwned.map(([id, cnt]) => {
+      const u = catalog.units[id];
+      const tm = TIER_META[u.tier] || TIER_META.token;
+      return `
+        <div class="oh-chip" data-oid="${esc(id)}" style="border-color:${tm.color}66" title="${esc(u.fullName)}">
+          ${iconHtml(u, ver)}
+          <span>${esc(u.name)}</span>
+          <span class="q">×${cnt}</span>
+        </div>`;
+    }).join('');
+  }
+
+  function renderFilterBars(evalMap) {
+    // Count ready-to-build per tier
+    const tierCounts = {};
+    const tierReady = {};
+    for (const id of targetIds) {
+      const u = catalog.units[id];
+      const ev = evalMap.get(id);
+      tierCounts[u.tier] = (tierCounts[u.tier] || 0) + 1;
+      tierCounts.all = (tierCounts.all || 0) + 1;
+      if (ev && (ev.directReady || ev.chainReady)) {
+        tierReady[u.tier] = (tierReady[u.tier] || 0) + 1;
+        tierReady.all = (tierReady.all || 0) + 1;
+      }
+    }
+
+    $tierTabs.innerHTML = TIER_ORDER
+      .filter(t => t === 'all' || (tierCounts[t] || 0) > 0)
+      .map(t => {
+        const label = t === 'all' ? '전체' : TIER_META[t].label;
+        const color = t === 'all' ? '#2563eb' : TIER_META[t].color;
+        const rdy = tierReady[t] || 0;
+        const rdyBadge = rdy > 0 ? `<span class="rdy-dot">${rdy}</span>` : '';
+        return `<button class="tab-btn ${activeTier === t ? 'active' : ''}" data-tier="${t}" style="--tc:${color}">${label}${rdyBadge}</button>`;
+      }).join('');
+
+    $attrPills.innerHTML = ATTR_FILTERS.map(f => {
+      const on = activeAttrs.has(f.id) ? 'active' : '';
+      return `<button class="pill-btn ${f.cls || ''} ${on}" data-attr="${f.id}">${f.label}</button>`;
+    }).join('');
+  }
+
+  function matchesFilters(u, ev) {
+    if (activeTier !== 'all' && u.tier !== activeTier) return false;
+    if (activeAttrs.has('ready') && !(ev && (ev.directReady || ev.chainReady))) return false;
+    if (activeAttrs.has('fav') && !favorites.has(u.id)) return false;
+    if (activeAttrs.has('magic') && u.dmgType !== 'magic' && u.dmgType !== 'both') return false;
+    if (activeAttrs.has('phys') && u.dmgType !== 'phys' && u.dmgType !== 'both') return false;
+    if (activeAttrs.has('armor') && u.armor <= 0) return false;
+    if (activeAttrs.has('slow') && u.slow <= 0) return false;
+    if (activeAttrs.has('stun') && !u.stun) return false;
+    if (activeAttrs.has('magicAmp') && !u.magicAmp) return false;
+    if (activeAttrs.has('utility') && !u.utility) return false;
+
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      const idx = searchIndex.get(u.id);
+      if (!idx || (!idx.text.includes(q) && !idx.cho.includes(q))) return false;
+    }
+    return true;
+  }
+
+  function renderGrid(inv, bannedSet, evalMap) {
+    if (!catalog || !catalog.ready) {
+      $unitGrid.innerHTML = `<div class="empty-state"><h3>ORDR 맵 데이터 대기 중</h3><p>${esc(liveState.mapStatus || 'Maps/Download 폴더의 ORDR*.w3x를 자동 스캔하고 있습니다.')}</p></div>`;
+      $resultCount.textContent = '';
+      $readySummary.textContent = '';
+      return;
+    }
+
+    const ver = catalog.version;
+    const rows = [];
+    let totalDirect = 0;
+    let totalChain = 0;
+
+    for (const id of targetIds) {
+      const u = catalog.units[id];
+      const ev = evalMap.get(id);
+      if (ev && ev.directReady) totalDirect++;
+      else if (ev && ev.chainReady) totalChain++;
+      if (!matchesFilters(u, ev)) continue;
+      rows.push({ u, ev, owned: inv[id] || 0, banned: bannedSet.has(id) });
+    }
+
+    rows.sort((a, b) => {
+      if (sortBy === 'pct') {
+        const fa = favorites.has(a.u.id) ? 1 : 0;
+        const fb = favorites.has(b.u.id) ? 1 : 0;
+        if (fa !== fb) return fb - fa;
+        if (a.ev.directReady !== b.ev.directReady) return a.ev.directReady ? -1 : 1;
+        if (a.ev.pct !== b.ev.pct) return b.ev.pct - a.ev.pct;
+        const ra = (TIER_META[a.u.tier] || TIER_META.token).rank;
+        const rb = (TIER_META[b.u.tier] || TIER_META.token).rank;
+        if (ra !== rb) return rb - ra;
+        return a.u.name.localeCompare(b.u.name, 'ko');
+      }
+      if (sortBy === 'tier') {
+        const ra = (TIER_META[a.u.tier] || TIER_META.token).rank;
+        const rb = (TIER_META[b.u.tier] || TIER_META.token).rank;
+        if (ra !== rb) return rb - ra;
+        return b.ev.pct - a.ev.pct;
+      }
+      if (sortBy === 'armor') {
+        if (a.u.armor !== b.u.armor) return b.u.armor - a.u.armor;
+        return b.ev.pct - a.ev.pct;
+      }
+      if (sortBy === 'slow') {
+        if (a.u.slow !== b.u.slow) return b.u.slow - a.u.slow;
+        return b.ev.pct - a.ev.pct;
+      }
+      return a.u.name.localeCompare(b.u.name, 'ko');
+    });
+
+    $resultCount.textContent = `표시 ${rows.length} / 전체 ${targetIds.length}종`;
+    $readySummary.textContent = totalDirect + totalChain > 0
+      ? `바로 조합 ${totalDirect} · 하위 조합가능 ${totalChain}`
+      : '';
+
+    if (rows.length === 0) {
+      $unitGrid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><h3>조건에 맞는 유닛이 없습니다</h3><p>필터나 검색어를 조정해 보세요.</p></div>`;
+      return;
+    }
+
+    $unitGrid.innerHTML = rows.map(({ u, ev, owned, banned }) => {
+      const tm = TIER_META[u.tier] || TIER_META.token;
+      const cls = [
+        'u-card',
+        selectedUnitId === u.id ? 'selected' : '',
+        ev.directReady ? 'direct-ready' : ev.chainReady ? 'chain-ready' : '',
+        banned ? 'banned' : '',
+      ].filter(Boolean).join(' ');
+
+      const tags = [];
+      if (banned) tags.push('<span class="attr-mini ban">밴</span>');
+      if (MAC_DESYNC_WARN_IDS.has(u.id)) tags.push('<span class="attr-mini ban" title="멀티플레이 방에서 맥 유저 조합 시 방장 튕김이 보고된 유닛 (싱글 무관)">⚠맥멀티주의</span>');
+      if (u.dmgType === 'magic') tags.push('<span class="attr-mini mag">마딜</span>');
+      else if (u.dmgType === 'phys') tags.push('<span class="attr-mini phy">물딜</span>');
+      else if (u.dmgType === 'both') tags.push('<span class="attr-mini mag">하이브리드</span>');
+      if (u.armor > 0) tags.push(`<span class="attr-mini arm">방-${u.armor}</span>`);
+      if (u.slow > 0) tags.push(`<span class="attr-mini slw">이감${u.slow}%</span>`);
+      if (u.stun) tags.push('<span class="attr-mini stn">스턴</span>');
+      if (u.utility) tags.push('<span class="attr-mini utl">유틸</span>');
+
+      const progLabel = !ev.hasUnitIngs
+        ? '특수/랜덤'
+        : ev.directReady
+          ? '바로 조합!'
+          : ev.chainReady
+            ? '재료 100%'
+            : `${ev.pct}%`;
+
+      const primaryChat = (u.chat && u.chat.length > 0) ? u.chat[0] : '';
+      const craftBtn = primaryChat
+        ? `<button class="craft-btn" data-craft="${esc(primaryChat)}" title="'${esc(primaryChat)}' 조합 입력">⚒</button>`
+        : '';
+
+      return `
+        <div class="${cls}" data-uid="${esc(u.id)}" style="--tc:${tm.color}">
+          <div class="u-top">
+            <div class="u-ico">
+              ${iconHtml(u, ver)}
+              ${owned > 0 ? `<span class="u-own-badge">×${owned}</span>` : ''}
+            </div>
+            <div class="u-info">
+              <div class="u-name-row">
+                <span class="u-name" title="${esc(u.fullName)}">${esc(u.name)}</span>
+                <button class="fav-btn ${favorites.has(u.id) ? 'on' : ''}" data-fav="${esc(u.id)}" title="즐겨찾기">★</button>
+              </div>
+              <div class="u-sub">
+                <span class="tier-tag">${tm.label}</span>
+                ${tags.slice(0, 4).join('')}
+              </div>
+            </div>
+          </div>
+          <div class="u-prog-row">
+            <div class="prog-bar"><div class="prog-fill" style="width:${ev.pct}%"></div></div>
+            <span class="prog-txt">${progLabel}</span>
+            ${craftBtn}
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function renderTreeNodes(nodes, ver) {
+    return nodes.map(n => {
+      const u = catalog.units[n.id];
+      if (!u) return '';
+      const tm = TIER_META[u.tier] || TIER_META.token;
+      const stTxt = n.status === 'ok'
+        ? `보유 ✓ (${n.have}/${n.need})`
+        : n.status === 'sub-ok'
+          ? `조합가능 ⚡`
+          : `${n.have}/${n.need} 부족`;
+      const childrenHtml = n.children && n.children.length > 0
+        ? `<div class="tree-children">${renderTreeNodes(n.children, ver)}</div>`
+        : '';
+      return `
+        <div>
+          <div class="tree-node ${n.status}" data-jump="${esc(n.id)}">
+            ${iconHtml(u, ver)}
+            <span class="tier-tag" style="--tc:${tm.color};font-size:9.5px;">${tm.label}</span>
+            <span class="tn-name">${esc(u.name)}</span>
+            <span class="tn-st">${stTxt}</span>
+          </div>
+          ${childrenHtml}
+        </div>`;
+    }).join('');
+  }
+
+  function renderDetail(inv, evalMap) {
+    if (!selectedUnitId || !catalog || !catalog.units[selectedUnitId]) {
+      $detailPane.classList.add('hidden');
+      return;
+    }
+    $detailPane.classList.remove('hidden');
+    const u = catalog.units[selectedUnitId];
+    const tm = TIER_META[u.tier] || TIER_META.token;
+    const ver = catalog.version;
+    const owned = inv[u.id] || 0;
+    const ev = evalMap.get(u.id);
+
+    $detailTitle.innerHTML = `<span class="tier-tag" style="--tc:${tm.color};margin-right:6px;">${tm.label}</span>${esc(u.name)}`;
+    $detailFav.classList.toggle('on', favorites.has(u.id));
+
+    const dps = u.cd > 0 ? Math.round(u.dmg / u.cd).toLocaleString() : '-';
+    const simHtml = !isLiveControlled() ? `
+      <div class="sim-ctrl" title="수동 시뮬레이션 보유 수량 조절">
+        <button data-sim-dec="${esc(u.id)}">−</button>
+        <span>${owned}</span>
+        <button data-sim-inc="${esc(u.id)}">+</button>
+      </div>` : `<span style="font-size:11.5px;color:#38bdf8;font-weight:700;">보유 ×${owned}</span>`;
+
+    let html = `
+      ${MAC_DESYNC_WARN_IDS.has(u.id) ? `<div class="d-section" style="border-color:rgba(239,68,68,0.55);background:rgba(239,68,68,0.12);color:#fecaca;font-size:11.5px;"><b>⚠ 맥 멀티플레이 튕김(디싱크) 주의 유닛</b><br>멀티 방에서 맥 유저가 조합 시 방장이 튕기는 맵 버그가 보고된 유닛입니다. (싱글플레이에서는 정상 동작)</div>` : ''}
+      <div class="d-section">
+        <div style="display:flex;gap:10px;align-items:center;margin-bottom:8px;">
+          <div class="u-ico" style="--tc:${tm.color};width:52px;height:52px;">${iconHtml(u, ver)}</div>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:14px;font-weight:800;">${esc(u.name)}</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px;">ID: ${esc(u.id)} · ${u.atkType || 'normal'}</div>
+          </div>
+          ${simHtml}
+        </div>
+        <div class="d-stats-grid">
+          <div class="d-stat"><div class="l">공격력</div><div class="v">${u.dmg ? u.dmg.toLocaleString() : '-'}</div></div>
+          <div class="d-stat"><div class="l">공속</div><div class="v">${u.cd > 0 ? u.cd.toFixed(2) + 's' : '-'}</div></div>
+          <div class="d-stat"><div class="l">평타 DPS</div><div class="v">${dps}</div></div>
+          <div class="d-stat"><div class="l">사거리</div><div class="v">${u.range || '-'}</div></div>
+        </div>
+      </div>`;
+
+    if (u.chat && u.chat.length > 0) {
+      html += `
+        <div class="d-section">
+          <div class="d-sec-title"><span>⚒ 채팅 조합 명령어 (클릭 시 복사/자동입력)</span></div>
+          <div class="chat-bar">
+            ${u.chat.map(c => `<button class="chat-cmd-btn" data-craft="${esc(c)}">⚒ ${esc(c)}</button>`).join('')}
+          </div>
+        </div>`;
+    }
+
+    if (ev) {
+      const r = ev.recipe;
+      const condChips = [];
+      if (r.wood > 0) condChips.push(`<span class="cond-chip">🪵 목재 ${r.wood}</span>`);
+      if (r.gold > 0) condChips.push(`<span class="cond-chip">🪙 골드 ${r.gold.toLocaleString()}</span>`);
+      for (const c of (r.conditions || [])) {
+        condChips.push(`<span class="cond-chip">⚠ ${esc(c.label)}</span>`);
+      }
+
+      const missEntries = Object.entries(ev.missingLeaves);
+      const missHtml = missEntries.length > 0
+        ? `<div class="missing-list">${missEntries.map(([mid, qty]) => {
+            const mu = catalog.units[mid];
+            if (!mu) return '';
+            return `<div class="miss-chip" data-jump="${esc(mid)}">${iconHtml(mu, ver)}<span>${esc(mu.name)}</span><span class="mq">×${qty}</span></div>`;
+          }).join('')}</div>`
+        : `<div style="color:#4ade80;font-weight:700;font-size:12px;">✓ 모든 재료 보유 완료! (${ev.directReady ? '바로 조합 가능' : '하위 유닛 먼저 조합'})</div>`;
+
+      html += `
+        <div class="d-section">
+          <div class="d-sec-title">
+            <span>부족한 기본 재료 요약</span>
+            <span style="color:${ev.pct === 100 ? '#4ade80' : '#38bdf8'}">${ev.pct}%</span>
+          </div>
+          ${condChips.length ? `<div class="cond-row">${condChips.join('')}</div>` : ''}
+          ${missHtml}
+        </div>
+        <div class="d-section">
+          <div class="d-sec-title"><span>조합 재료 트리 (클릭해 이동)</span></div>
+          ${renderTreeNodes(ev.children, ver)}
+        </div>`;
+    }
+
+    if (u.usedIn && u.usedIn.length > 0) {
+      const ups = u.usedIn.map(id => catalog.units[id]).filter(Boolean);
+      ups.sort((a, b) => (TIER_META[b.tier] || TIER_META.token).rank - (TIER_META[a.tier] || TIER_META.token).rank);
+      html += `
+        <div class="d-section">
+          <div class="d-sec-title"><span>상위 조합 (${ups.length}종)</span></div>
+          <div class="up-list">
+            ${ups.map(up => {
+              const utm = TIER_META[up.tier] || TIER_META.token;
+              return `<div class="up-chip" data-jump="${esc(up.id)}" style="border-color:${utm.color}66">${iconHtml(up, ver)}<span>${esc(up.name)}</span><span class="tier-tag" style="--tc:${utm.color};font-size:9.5px;">${utm.label}</span></div>`;
+            }).join('')}
+          </div>
+        </div>`;
+    }
+
+    if (u.skills && u.skills.length > 0) {
+      html += `
+        <div class="d-section">
+          <div class="d-sec-title"><span>보유 스킬 (${u.skills.length})</span></div>
+          ${u.skills.map(sk => `
+            <div class="sk-item">
+              <div class="sk-name">${esc(sk.name)}</div>
+              <div class="sk-desc">${esc(sk.desc)}</div>
+            </div>`).join('')}
+        </div>`;
+    }
+
+    $detailBody.innerHTML = html;
+  }
+
+  function renderAll(force = false) {
+    const inv = getActiveInventory();
+    const bannedSet = getBannedSet();
+    const sig = JSON.stringify([
+      catalog ? catalog.version : '',
+      liveState.inGame, liveState.attached, liveState.ownedTotal,
+      liveState.guardEnabled, liveState.guardActive, liveState.wc3MemMb, liveState.wc3HdWarning,
+      liveState.gorosei, liveState.banned,
+      simMode, inv, activeTier, [...activeAttrs], searchQuery, sortBy, selectedUnitId, [...favorites],
+    ]);
+    if (!force && sig === lastRenderSig) return;
+    lastRenderSig = sig;
+
+    renderHeader();
+    renderStats(inv, bannedSet);
+    renderHandDock(inv);
+
+    const evalMap = new Map();
+    if (catalog && catalog.ready) {
+      for (const id of targetIds) {
+        evalMap.set(id, evaluateTarget(id, inv));
+      }
+      renderFilterBars(evalMap);
+    }
+    renderGrid(inv, bannedSet, evalMap);
+    renderDetail(inv, evalMap);
+  }
+
+  // Event wiring
+  $modeBtn.addEventListener('click', () => {
+    simMode = !simMode;
+    if (simMode && Object.keys(manualUnits).length === 0) {
+      // Seed simulation from current live board for convenience!
+      const liveInv = {};
+      for (const [memCode, cnt] of Object.entries(liveState.units || {})) {
+        const uid = memIdToUnitId.get(memCode);
+        if (uid && cnt > 0) liveInv[uid] = (liveInv[uid] || 0) + cnt;
+      }
+      manualUnits = liveInv;
+    }
+    renderAll(true);
+  });
+
+  $resetBtn.addEventListener('click', () => {
+    manualUnits = {};
+    renderAll(true);
+    showToast('수동 입력을 초기화했습니다');
+  });
+
+  $toggleHandBtn.addEventListener('click', () => {
+    $handDock.classList.toggle('collapsed');
+    $toggleHandBtn.textContent = $handDock.classList.contains('collapsed') ? '펼치기' : '접기';
+  });
+
+  function adjustManual(uid, delta) {
+    if (isLiveControlled()) return;
+    const next = Math.max(0, (manualUnits[uid] || 0) + delta);
+    if (next === 0) delete manualUnits[uid];
+    else manualUnits[uid] = next;
+    renderAll(true);
+  }
+
+  $commonRow.addEventListener('click', e => {
+    const tile = e.target.closest('[data-cid]');
+    if (!tile) return;
+    const id = tile.dataset.cid;
+    if (isLiveControlled()) {
+      selectedUnitId = id;
+      renderAll(true);
+    } else {
+      adjustManual(id, 1);
+    }
+  });
+  $commonRow.addEventListener('contextmenu', e => {
+    const tile = e.target.closest('[data-cid]');
+    if (!tile) return;
+    e.preventDefault();
+    adjustManual(tile.dataset.cid, -1);
+  });
+
+  $ownedHighRow.addEventListener('click', e => {
+    const chip = e.target.closest('[data-oid]');
+    if (!chip) return;
+    selectedUnitId = chip.dataset.oid;
+    renderAll(true);
+  });
+  $ownedHighRow.addEventListener('contextmenu', e => {
+    const chip = e.target.closest('[data-oid]');
+    if (!chip || isLiveControlled()) return;
+    e.preventDefault();
+    adjustManual(chip.dataset.oid, -1);
+  });
+
+  $searchInput.addEventListener('input', () => {
+    searchQuery = $searchInput.value.trim();
+    $searchClear.classList.toggle('show', searchQuery.length > 0);
+    renderAll(true);
+  });
+  $searchClear.addEventListener('click', () => {
+    $searchInput.value = '';
+    searchQuery = '';
+    $searchClear.classList.remove('show');
+    renderAll(true);
+    $searchInput.focus();
+  });
+  $sortSel.addEventListener('change', () => {
+    sortBy = $sortSel.value;
+    renderAll(true);
+  });
+
+  $tierTabs.addEventListener('click', e => {
+    const btn = e.target.closest('[data-tier]');
+    if (!btn) return;
+    activeTier = btn.dataset.tier;
+    renderAll(true);
+  });
+  $attrPills.addEventListener('click', e => {
+    const btn = e.target.closest('[data-attr]');
+    if (!btn) return;
+    const id = btn.dataset.attr;
+    if (activeAttrs.has(id)) activeAttrs.delete(id);
+    else activeAttrs.add(id);
+    renderAll(true);
+  });
+
+  $unitGrid.addEventListener('click', e => {
+    const craft = e.target.closest('[data-craft]');
+    if (craft) {
+      e.stopPropagation();
+      sendCraftCommand(craft.dataset.craft);
+      return;
+    }
+    const fav = e.target.closest('[data-fav]');
+    if (fav) {
+      e.stopPropagation();
+      const id = fav.dataset.fav;
+      if (favorites.has(id)) favorites.delete(id);
+      else favorites.add(id);
+      saveFavs();
+      renderAll(true);
+      return;
+    }
+    const card = e.target.closest('[data-uid]');
+    if (card) {
+      selectedUnitId = card.dataset.uid;
+      renderAll(true);
+    }
+  });
+
+  $detailClose.addEventListener('click', () => {
+    selectedUnitId = null;
+    renderAll(true);
+  });
+  $detailFav.addEventListener('click', () => {
+    if (!selectedUnitId) return;
+    if (favorites.has(selectedUnitId)) favorites.delete(selectedUnitId);
+    else favorites.add(selectedUnitId);
+    saveFavs();
+    renderAll(true);
+  });
+  $detailBody.addEventListener('click', e => {
+    const craft = e.target.closest('[data-craft]');
+    if (craft) { sendCraftCommand(craft.dataset.craft); return; }
+    const inc = e.target.closest('[data-sim-inc]');
+    if (inc) { adjustManual(inc.dataset.simInc, 1); return; }
+    const dec = e.target.closest('[data-sim-dec]');
+    if (dec) { adjustManual(dec.dataset.simDec, -1); return; }
+    const jump = e.target.closest('[data-jump]');
+    if (jump) {
+      selectedUnitId = jump.dataset.jump;
+      renderAll(true);
+      $detailBody.scrollTop = 0;
+    }
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && selectedUnitId) {
+      selectedUnitId = null;
+      renderAll(true);
+    }
+  });
+
+  // Data polling loop (catalog auto-reloads whenever a new ORDR*.w3x map is detected!)
+  async function loadCatalog() {
+    try {
+      const resp = await fetch('/api/catalog', { cache: 'no-store' });
+      const data = await resp.json();
+      if (data && data.ready) {
+        const changed = lastCatalogVersion && lastCatalogVersion !== data.version;
+        lastCatalogVersion = data.version;
+        indexCatalog(data);
+        renderAll(true);
+        if (changed) {
+          showToast(`새 맵 자동 적용됨: ${data.mapLabel}`);
+        }
+      }
+    } catch (_) {}
+  }
+
+  async function pollLive() {
+    try {
+      const resp = await fetch('/api/live', { cache: 'no-store' });
+      const data = await resp.json();
+      if (data) {
+        liveState = data;
+        if (data.mapVersion && data.mapVersion !== lastCatalogVersion) {
+          await loadCatalog();
+        } else {
+          renderAll(false);
+        }
+      }
+    } catch (_) {}
+  }
+
+  loadCatalog().then(() => {
+    pollLive();
+    setInterval(pollLive, 450);
+  });
+})();
+</script>
+</body>
+</html>

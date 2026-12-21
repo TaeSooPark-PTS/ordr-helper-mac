@@ -10,8 +10,8 @@ static NSRect load_saved_overlay_frame(void) {
     }
     NSScreen *screen = [NSScreen mainScreen];
     NSRect vis = screen ? screen.visibleFrame : NSMakeRect(0, 0, 1440, 900);
-    CGFloat w = 470.0;
-    CGFloat h = MIN(700.0, vis.size.height - 40.0);
+    CGFloat w = 540.0;
+    CGFloat h = MIN(740.0, vis.size.height - 40.0);
     CGFloat x = NSMaxX(vis) - w - 18.0;
     CGFloat y = NSMaxY(vis) - h - 18.0;
     return NSMakeRect(x, y, w, h);
@@ -113,7 +113,7 @@ static NSRect load_saved_overlay_frame(void) {
     WKWebView *wv = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, contentBounds.size.width, contentBounds.size.height - totalTopH)
                                        configuration:cfg];
     wv.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    [wv loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:kTmoHelperURL]]];
+    [wv loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:kLocalHelperURL]]];
     [panel.contentView addSubview:wv];
 
     self.overlayPanel = panel;
@@ -170,8 +170,8 @@ static NSRect load_saved_overlay_frame(void) {
         self.overlayPanel.alphaValue = self.overlayAlpha;
         self.overlayPanel.ignoresMouseEvents = self.overlayClickThrough;
         self.overlayPanel.title = self.overlayClickThrough
-            ? @"ordr_helper_mac 오버레이 (클릭 투과 ON · ⌥⌘T로 해제)"
-            : @"ordr_helper_mac 오버레이 · TMO.GG (⌥⌘O 닫기)";
+            ? @"ordr_helper_mac 로컬 조합도우미 (클릭 투과 ON · ⌥⌘T로 해제)"
+            : @"ordr_helper_mac 로컬 조합도우미 (⌥⌘O 닫기)";
     }
 }
 
