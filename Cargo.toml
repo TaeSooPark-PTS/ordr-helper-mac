@@ -1,6 +1,6 @@
 [package]
 name = "ordr-helper-mac"
-version = "0.5.1"
+version = "0.5.2"
 edition = "2021"
 license = "MIT"
 description = "Ultra-lightweight, read-only macOS Warcraft III ORDR standalone local mix helper & auto .w3x extractor"

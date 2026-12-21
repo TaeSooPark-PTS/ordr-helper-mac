@@ -7,7 +7,7 @@
 
 # ordr_helper_mac — Mac 专用海贼王随机塔防 (ORDR) 合成助手
 
-> ⬇️ **[立即下载 ordr_helper_mac v0.5.1 Mac 版 (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.1/ordr_helper_mac.zip)** · [查看版本说明 (v0.5.1)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.1)  
+> ⬇️ **[立即下载 ordr_helper_mac v0.5.2 Mac 版 (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.2/ordr_helper_mac.zip)** · [查看版本说明 (v0.5.2)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.2)  
 > macOS 14 及以上 · 同时支持 Apple Silicon (M1–M4) 与 Intel Mac · 自动切换中/韩/英/日 4 种语言
 
 专为 Mac 玩家打造的超轻量 **《魔兽争霸 III》海贼王随机塔防（ORDR）实时合成助手**。
@@ -75,7 +75,7 @@
 
 ## 安装与使用步骤
 
-1. 点击 **[下载 ordr_helper_mac.zip (v0.5.1)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.1/ordr_helper_mac.zip)** 并解压文件。
+1. 点击 **[下载 ordr_helper_mac.zip (v0.5.2)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.2/ordr_helper_mac.zip)** 并解压文件。
 2. 将 **`ordr_helper_mac.app`** 拖入 Mac 的 **应用程序（`Applications`）** 文件夹后双击打开。
 3. 启动魔兽争霸 III 进入 ORDR 对局即自动连接。游戏中按 **`⌥⌘O`** 呼出悬浮窗，或点击**在浏览器中打开**在副屏大窗口查看。
 

@@ -566,6 +566,10 @@ fn write_html_response(stream: &mut TcpStream, html: &str) {
          Content-Type: text/html; charset=utf-8\r\n\
          Content-Length: {len}\r\n\
          Cache-Control: no-store\r\n\
+         X-Frame-Options: DENY\r\n\
+         X-Content-Type-Options: nosniff\r\n\
+         Referrer-Policy: no-referrer\r\n\
+         Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'\r\n\
          Connection: close\r\n\r\n",
         len = html.len()
     );
@@ -585,6 +589,7 @@ fn write_binary_response(
          Content-Type: {content_type}\r\n\
          Content-Length: {len}\r\n\
          Cache-Control: {cache_control}\r\n\
+         X-Content-Type-Options: nosniff\r\n\
          Connection: close\r\n\r\n",
         len = body.len()
     );
@@ -598,6 +603,7 @@ fn write_response(stream: &mut TcpStream, status: &str, origin: &str, body: &str
          Content-Type: application/json; charset=utf-8\r\n\
          Content-Length: {len}\r\n\
          Cache-Control: no-store\r\n\
+         X-Content-Type-Options: nosniff\r\n\
          Access-Control-Allow-Origin: {origin}\r\n\
          Vary: Origin\r\n\
          Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n\
@@ -708,10 +714,13 @@ mod tests {
         assert!(r7.starts_with("HTTP/1.1 200 OK"));
         assert!(r7.contains(r#""ok":true"#));
 
-        // Local helper HTML + API endpoints
+        // Local helper HTML + security headers + API endpoints
         let r_ui = t.get("/helper", &host, None);
         assert!(r_ui.starts_with("HTTP/1.1 200 OK"));
         assert!(r_ui.contains("text/html"));
+        assert!(r_ui.contains("X-Frame-Options: DENY"));
+        assert!(r_ui.contains("frame-ancestors 'none'"));
+        assert!(r_ui.contains("X-Content-Type-Options: nosniff"));
         assert!(r_ui.contains("ORDR 로컬 조합도우미"));
 
         let r_live = t.get("/api/live", &host, None);

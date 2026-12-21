@@ -1729,7 +1729,12 @@ fn parse_w3_obj(
                         if pos + 4 > raw.len() {
                             return Err("float 필드 범위 초과".into());
                         }
-                        let v = f32::from_le_bytes(raw[pos..pos + 4].try_into().unwrap());
+                        let v = f32::from_le_bytes([
+                            raw[pos],
+                            raw[pos + 1],
+                            raw[pos + 2],
+                            raw[pos + 3],
+                        ]);
                         pos += 4;
                         PropVal::Float(v)
                     }
@@ -1780,8 +1785,11 @@ struct BlockEntry {
     flags: u32,
 }
 
+const MAX_MPQ_ENTRY_BYTES: u32 = 64 * 1024 * 1024;
+
 struct MpqArchive {
     file: File,
+    file_len: u64,
     mpq_offset: u64,
     ht_cnt: usize,
     hash_table: Vec<HashEntry>,
@@ -1842,10 +1850,26 @@ impl MpqArchive {
         let ht_off = ht_off_lo | (ht_hi << 32);
         let bt_off = bt_off_lo | (bt_hi << 32);
 
+        let ht_bytes = (ht_cnt as u64).saturating_mul(16);
+        let ht_abs = mpq_offset
+            .checked_add(ht_off)
+            .ok_or_else(|| "MPQ 해시테이블 오프셋 오버플로우".to_string())?;
+        if ht_abs.checked_add(ht_bytes).map_or(true, |end| end > file_len) {
+            return Err("MPQ 해시테이블이 파일 범위를 벗어났습니다".to_string());
+        }
+
+        let bt_bytes = (bt_cnt as u64).saturating_mul(16);
+        let bt_abs = mpq_offset
+            .checked_add(bt_off)
+            .ok_or_else(|| "MPQ 블록테이블 오프셋 오버플로우".to_string())?;
+        if bt_abs.checked_add(bt_bytes).map_or(true, |end| end > file_len) {
+            return Err("MPQ 블록테이블이 파일 범위를 벗어났습니다".to_string());
+        }
+
         let crypt_table = build_crypt_table();
 
         let mut ht_raw = vec![0u8; ht_cnt * 16];
-        file.seek(SeekFrom::Start(mpq_offset + ht_off))
+        file.seek(SeekFrom::Start(ht_abs))
             .map_err(|e| format!("MPQ 해시테이블 seek 실패: {}", e))?;
         file.read_exact(&mut ht_raw)
             .map_err(|e| format!("MPQ 해시테이블 읽기 실패: {}", e))?;
@@ -1862,7 +1886,7 @@ impl MpqArchive {
         }
 
         let mut bt_raw = vec![0u8; bt_cnt * 16];
-        file.seek(SeekFrom::Start(mpq_offset + bt_off))
+        file.seek(SeekFrom::Start(bt_abs))
             .map_err(|e| format!("MPQ 블록테이블 seek 실패: {}", e))?;
         file.read_exact(&mut bt_raw)
             .map_err(|e| format!("MPQ 블록테이블 읽기 실패: {}", e))?;
@@ -1881,6 +1905,7 @@ impl MpqArchive {
 
         Ok(Self {
             file,
+            file_len,
             mpq_offset,
             ht_cnt,
             hash_table,
@@ -1917,7 +1942,20 @@ impl MpqArchive {
             .unwrap_or(name);
 
         for blk in candidates {
-            if blk.file_size == 0 || blk.comp_size == 0 || blk.file_size > 64 * 1024 * 1024 {
+            if blk.file_size == 0
+                || blk.comp_size == 0
+                || blk.file_size > MAX_MPQ_ENTRY_BYTES
+                || blk.comp_size > MAX_MPQ_ENTRY_BYTES
+            {
+                continue;
+            }
+            let Some(abs_start) = self.mpq_offset.checked_add(blk.file_offset) else {
+                continue;
+            };
+            if abs_start
+                .checked_add(blk.comp_size as u64)
+                .map_or(true, |end| end > self.file_len)
+            {
                 continue;
             }
             if let Some(out) = self.extract_block(base_name, blk) {
@@ -1928,12 +1966,24 @@ impl MpqArchive {
     }
 
     fn extract_block(&mut self, base_name: &str, blk: BlockEntry) -> Option<Vec<u8>> {
+        if blk.file_size == 0
+            || blk.comp_size == 0
+            || blk.file_size > MAX_MPQ_ENTRY_BYTES
+            || blk.comp_size > MAX_MPQ_ENTRY_BYTES
+        {
+            return None;
+        }
+        let abs_start = self.mpq_offset.checked_add(blk.file_offset)?;
+        if abs_start
+            .checked_add(blk.comp_size as u64)
+            .map_or(true, |end| end > self.file_len)
+        {
+            return None;
+        }
         let fsz = blk.file_size as usize;
         let csz = blk.comp_size as usize;
         let mut raw = vec![0u8; csz];
-        self.file
-            .seek(SeekFrom::Start(self.mpq_offset + blk.file_offset))
-            .ok()?;
+        self.file.seek(SeekFrom::Start(abs_start)).ok()?;
         self.file.read_exact(&mut raw).ok()?;
 
         let is_enc = (blk.flags & 0x0001_0000) != 0;
@@ -2544,6 +2594,110 @@ endfunction
         assert_eq!(resolve_ordr_map_in(&base, &log, false), Some(f335.clone()));
         // In game -> follows War3Log.txt exact active map (2.334).
         assert_eq!(resolve_ordr_map_in(&base, &log, true), Some(f334.clone()));
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn malformed_and_corrupted_inputs_never_panic() {
+        // 1. Truncated / garbage .w3x archive must return Err cleanly.
+        let base = std::env::temp_dir().join(format!("ordr_bad_w3x_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+
+        let tiny = base.join("tiny.w3x");
+        fs::write(&tiny, b"not an mpq at all").unwrap();
+        assert!(MpqArchive::open(&tiny).is_err());
+
+        // 2. MPQ header with out-of-bounds hash/block table offsets must be rejected before alloc.
+        let mut bad_hdr = vec![0u8; 512];
+        bad_hdr[0..4].copy_from_slice(b"MPQ\x1a");
+        bad_hdr[4..8].copy_from_slice(&32u32.to_le_bytes());
+        bad_hdr[16..20].copy_from_slice(&0x0FFF_0000u32.to_le_bytes()); // ht_off way past EOF
+        bad_hdr[20..24].copy_from_slice(&0x0FFF_0000u32.to_le_bytes()); // bt_off way past EOF
+        bad_hdr[24..28].copy_from_slice(&65536u32.to_le_bytes());
+        bad_hdr[28..32].copy_from_slice(&65536u32.to_le_bytes());
+        let bad_mpq = base.join("bad_tbl.w3x");
+        fs::write(&bad_mpq, &bad_hdr).unwrap();
+        assert!(MpqArchive::open(&bad_mpq).is_err());
+
+        // 3. MPQ archive with a block claiming comp_size = 4 GiB must return None, never OOM.
+        let ct = build_crypt_table();
+        let mut fake = vec![0u8; 256];
+        fake[0..4].copy_from_slice(b"MPQ\x1a");
+        fake[4..8].copy_from_slice(&32u32.to_le_bytes());
+        fake[16..20].copy_from_slice(&64u32.to_le_bytes()); // ht_off = 64
+        fake[20..24].copy_from_slice(&128u32.to_le_bytes()); // bt_off = 128
+        fake[24..28].copy_from_slice(&4u32.to_le_bytes()); // ht_cnt = 4 (64 bytes)
+        fake[28..32].copy_from_slice(&1u32.to_le_bytes()); // bt_cnt = 1 (16 bytes)
+
+        let mut ht = vec![0xFFu8; 64];
+        let slot = (mpq_hash(&ct, "war3map.j", 0) as usize) & 3;
+        ht[slot * 16..slot * 16 + 4].copy_from_slice(&mpq_hash(&ct, "war3map.j", 1).to_le_bytes());
+        ht[slot * 16 + 4..slot * 16 + 8]
+            .copy_from_slice(&mpq_hash(&ct, "war3map.j", 2).to_le_bytes());
+        ht[slot * 16 + 8..slot * 16 + 12].copy_from_slice(&0u32.to_le_bytes());
+        ht[slot * 16 + 12..slot * 16 + 16].copy_from_slice(&0u32.to_le_bytes());
+        mpq_decrypt(&mut ht, 0, &ct); // not needed; encrypt properly below
+        // Encrypt hash & block tables with standard MPQ encrypt.
+        fn mpq_encrypt_test(buf: &mut [u8], mut key: u32, ct: &[u32; 0x500]) {
+            let mut s2: u32 = 0xEEEE_EEEE;
+            for chunk in buf.chunks_exact_mut(4) {
+                s2 = s2.wrapping_add(ct[0x400 + ((key & 0xFF) as usize)]);
+                let plain = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+                let enc = plain ^ key.wrapping_add(s2);
+                key = ((!key).wrapping_shl(0x15).wrapping_add(0x1111_1111)) | (key >> 0x0B);
+                s2 = plain
+                    .wrapping_add(s2)
+                    .wrapping_add(s2 << 5)
+                    .wrapping_add(3);
+                chunk.copy_from_slice(&enc.to_le_bytes());
+            }
+        }
+        let mut ht_plain = vec![0xFFu8; 64];
+        ht_plain[slot * 16..slot * 16 + 4]
+            .copy_from_slice(&mpq_hash(&ct, "war3map.j", 1).to_le_bytes());
+        ht_plain[slot * 16 + 4..slot * 16 + 8]
+            .copy_from_slice(&mpq_hash(&ct, "war3map.j", 2).to_le_bytes());
+        ht_plain[slot * 16 + 8..slot * 16 + 12].copy_from_slice(&0u32.to_le_bytes());
+        ht_plain[slot * 16 + 12..slot * 16 + 16].copy_from_slice(&0u32.to_le_bytes());
+        mpq_encrypt_test(&mut ht_plain, mpq_hash(&ct, "(hash table)", 3), &ct);
+        fake[64..128].copy_from_slice(&ht_plain);
+
+        let mut bt_plain = vec![0u8; 16];
+        bt_plain[0..4].copy_from_slice(&200u32.to_le_bytes()); // file_offset
+        bt_plain[4..8].copy_from_slice(&u32::MAX.to_le_bytes()); // comp_size = 4 GiB!
+        bt_plain[8..12].copy_from_slice(&1024u32.to_le_bytes()); // file_size = 1024
+        bt_plain[12..16].copy_from_slice(&0x8000_0200u32.to_le_bytes());
+        mpq_encrypt_test(&mut bt_plain, mpq_hash(&ct, "(block table)", 3), &ct);
+        fake[128..144].copy_from_slice(&bt_plain);
+
+        let huge_comp_mpq = base.join("huge_comp.w3x");
+        fs::write(&huge_comp_mpq, &fake).unwrap();
+        let mut arch = MpqArchive::open(&huge_comp_mpq).expect("open valid header");
+        assert!(arch.extract("war3map.j").is_none());
+
+        // 4. Truncated w3u & DDS inputs must return Err/None cleanly.
+        let empty_wts = HashMap::new();
+        assert!(parse_w3_obj(&[0u8; 4], false, &empty_wts).is_err());
+        // Truncated float & unterminated string inside w3u
+        let mut bad_w3u = Vec::new();
+        bad_w3u.extend_from_slice(&2u32.to_le_bytes());
+        bad_w3u.extend_from_slice(&1u32.to_le_bytes()); // 1 obj
+        bad_w3u.extend_from_slice(b"hfoo\0\0\0\0");
+        bad_w3u.extend_from_slice(&1u32.to_le_bytes()); // 1 mod
+        bad_w3u.extend_from_slice(b"ua1c");
+        bad_w3u.extend_from_slice(&1u32.to_le_bytes()); // float type, but truncated payload
+        bad_w3u.extend_from_slice(&[0u8; 2]);
+        assert!(parse_w3_obj(&bad_w3u, false, &empty_wts).is_err());
+
+        let mut bad_dds = vec![0u8; 128];
+        bad_dds[0..4].copy_from_slice(b"DDS ");
+        bad_dds[12..16].copy_from_slice(&u32::MAX.to_le_bytes());
+        bad_dds[16..20].copy_from_slice(&u32::MAX.to_le_bytes());
+        bad_dds[80..84].copy_from_slice(&4u32.to_le_bytes());
+        bad_dds[84..88].copy_from_slice(b"DXT1");
+        assert!(decode_dds(&bad_dds).is_none());
 
         let _ = fs::remove_dir_all(&base);
     }
