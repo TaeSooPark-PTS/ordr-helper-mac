@@ -46,6 +46,7 @@ pub struct Snapshot {
     pub wc3_hd_warning: bool,
     pub guard_enabled: bool,
     pub guard_active: bool,
+    pub ui_lang: String,
 }
 
 impl Default for Snapshot {
@@ -77,6 +78,7 @@ impl Default for Snapshot {
             wc3_hd_warning: false,
             guard_enabled: true,
             guard_active: false,
+            ui_lang: "ko".into(),
         }
     }
 }
@@ -915,6 +917,7 @@ impl WC3Reader {
             wc3_hd_warning: self.cached_hd_warning,
             guard_enabled: true,
             guard_active: false,
+            ui_lang: "ko".into(),
         }
     }
 }

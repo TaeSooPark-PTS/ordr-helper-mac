@@ -493,7 +493,9 @@ fn format_live_json(snap: &Snapshot, map_label: &str, map_version: &str, map_sta
     out.push_str(if snap.attached { "true" } else { "false" });
     out.push_str(r#","inGame":"#);
     out.push_str(if snap.in_game { "true" } else { "false" });
-    out.push_str(r#","guardEnabled":"#);
+    out.push_str(r#","lang":""#);
+    out.push_str(&escape_json(&snap.ui_lang));
+    out.push_str(r#"","guardEnabled":"#);
     out.push_str(if snap.guard_enabled { "true" } else { "false" });
     out.push_str(r#","guardActive":"#);
     out.push_str(if snap.guard_active { "true" } else { "false" });

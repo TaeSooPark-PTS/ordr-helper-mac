@@ -7,8 +7,8 @@
 
 # ordr_helper_mac — Mac 专用海贼王随机塔防 (ORDR) 合成助手
 
-> ⬇️ **[立即下载 ordr_helper_mac v0.5.0 Mac 版 (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.0/ordr_helper_mac.zip)** · [查看版本说明 (v0.5.0)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.0)  
-> macOS 14 及以上 · 同时支持 Apple Silicon (M1–M4) 与 Intel Mac
+> ⬇️ **[立即下载 ordr_helper_mac v0.5.1 Mac 版 (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.1/ordr_helper_mac.zip)** · [查看版本说明 (v0.5.1)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.1)  
+> macOS 14 及以上 · 同时支持 Apple Silicon (M1–M4) 与 Intel Mac · 自动切换中/韩/英/日 4 种语言
 
 专为 Mac 玩家打造的超轻量 **《魔兽争霸 III》海贼王随机塔防（ORDR）实时合成助手**。
 
@@ -65,19 +65,29 @@
 - **魔兽内存监控 & 崩溃预警：** 实时监测连续游玩时魔兽的内存占用，在达到高危崩溃区间（4–5 GB 以上）前提前提醒，方便您在下一局前重启避免 Fatal 闪退。
 - **高危画质与 Mac 联机风险提示：** 检测到容易崩溃的重制版高清画质时会提醒切换经典画质，并对 Mac 联机已知易掉线单位（传说娜美、卡蒙）标出醒目提示。
 
-### 6. 🏆 通关记录自动保存 & 数据统计
+### 6. 🏆 通关记录自动保存 & 数据统计 · 🌐 4 国语言自动切换
 - 通关后自动保存用时、最终阵容与存档代码（也可随时手动保存）。
 - 在**记录与统计窗口**查看总通关次数、最快/平均用时、按日期或单位筛选、一键复制存档码及导出 CSV 表格。
 - 支持开启 **Mac 开机自动启动**，平时安静驻留在菜单栏。
+- **🌐 4 国语言自动切换：** 根据 Mac 系统语言自动切换菜单栏、控制窗口与合成助手界面（**简体中文 / 韩语 / 英语 / 日语**），也可随时在菜单栏或界面顶部手动切换。
 
 ---
 
 ## 安装与使用步骤
 
-1. 点击 **[下载 ordr_helper_mac.zip (v0.5.0)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.0/ordr_helper_mac.zip)** 并解压文件。
+1. 点击 **[下载 ordr_helper_mac.zip (v0.5.1)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.1/ordr_helper_mac.zip)** 并解压文件。
 2. 将 **`ordr_helper_mac.app`** 拖入 Mac 的 **应用程序（`Applications`）** 文件夹后双击打开。
-   - 首次打开若提示“无法验证开发者”，请前往 `系统设置 → 隐私与安全性 → 仍要打开`，或在终端运行 `xattr -cr ordr_helper_mac.app`。
 3. 启动魔兽争霸 III 进入 ORDR 对局即自动连接。游戏中按 **`⌥⌘O`** 呼出悬浮窗，或点击**在浏览器中打开**在副屏大窗口查看。
+
+> [!TIP]
+> ### ⚠️ 首次打开提示 macOS 安全警告怎么办（必看）
+> 由于本项目为免费个人应用、未购买苹果付费开发者签名，首次打开时系统可能会提示 **“无法验证开发者”**、**“Apple 无法检查其是否包含恶意软件”** 或 **“已损坏，无法打开”**（并非文件真的损坏，请放心）。只需按以下任一方法允许**一次**，之后即可直接打开：
+>
+> - **方法一（系统设置点击允许）：** 关闭弹窗后，打开 Mac 的 **`系统设置` → `隐私与安全性`**，滑到底部找到 `ordr_helper_mac.app`，点击 **`仍要打开`** 并输入密码或使用触控 ID 即可。
+> - **方法二（终端一行解决，提示“已损坏”时最有效）：** 将应用放进 **应用程序** 文件夹后，打开 Mac 的 `终端（Terminal）` 应用，粘贴下面这一行命令并按回车：
+>   ```bash
+>   xattr -cr /Applications/ordr_helper_mac.app
+>   ```
 
 ---
 

@@ -59,13 +59,14 @@ static NSRect load_saved_overlay_frame(void) {
     NSView *topBar = [[NSView alloc] initWithFrame:NSMakeRect(0, contentBounds.size.height - bar1H, contentBounds.size.width, bar1H)];
     topBar.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
 
-    NSTextField *lbl = make_label(NSMakeRect(8, 5, 38, 17),
-                                  @"투명도",
+    NSTextField *lbl = make_label(NSMakeRect(8, 5, 48, 17),
+                                  ordr_tr(@"투명도", @"Opacity", @"透明度", @"透明度"),
                                   [NSFont systemFontOfSize:11.0 weight:NSFontWeightMedium],
                                   [NSColor secondaryLabelColor]);
     [topBar addSubview:lbl];
+    self.overlayBarAlphaTitle = lbl;
 
-    NSSlider *slider = [[NSSlider alloc] initWithFrame:NSMakeRect(48, 4, 108, 20)];
+    NSSlider *slider = [[NSSlider alloc] initWithFrame:NSMakeRect(58, 4, 102, 20)];
     slider.minValue = 0.40;
     slider.maxValue = 1.00;
     slider.doubleValue = self.overlayAlpha;
@@ -75,21 +76,22 @@ static NSRect load_saved_overlay_frame(void) {
     [topBar addSubview:slider];
     self.overlayBarSlider = slider;
 
-    NSTextField *pct = make_label(NSMakeRect(160, 5, 36, 17),
+    NSTextField *pct = make_label(NSMakeRect(164, 5, 36, 17),
                                   [NSString stringWithFormat:@"%d%%", (int)llround(self.overlayAlpha * 100.0)],
                                   [NSFont monospacedDigitSystemFontOfSize:11.0 weight:NSFontWeightMedium],
                                   [NSColor secondaryLabelColor]);
     [topBar addSubview:pct];
     self.overlayBarAlphaLabel = pct;
 
-    NSButton *ctBtn = make_button(NSMakeRect(contentBounds.size.width - 150, 3, 94, 22),
-                                  @"투과 (⌥⌘T)",
+    NSButton *ctBtn = make_button(NSMakeRect(contentBounds.size.width - 166, 3, 110, 22),
+                                  ordr_tr(@"투과 (⌥⌘T)", @"Pass (⌥⌘T)", @"透過 (⌥⌘T)", @"穿透 (⌥⌘T)"),
                                   self,
                                   @selector(toggleOverlayClickThrough:));
     ctBtn.controlSize = NSControlSizeSmall;
     ctBtn.font = [NSFont systemFontOfSize:10.5 weight:NSFontWeightMedium];
     ctBtn.autoresizingMask = NSViewMinXMargin;
     [topBar addSubview:ctBtn];
+    self.overlayBarClickThroughBtn = ctBtn;
 
     NSButton *reloadBtn = make_button(NSMakeRect(contentBounds.size.width - 52, 3, 44, 22),
                                       @"↻",
@@ -137,6 +139,8 @@ static NSRect load_saved_overlay_frame(void) {
     }
     self.overlayBarSlider = nil;
     self.overlayBarAlphaLabel = nil;
+    self.overlayBarAlphaTitle = nil;
+    self.overlayBarClickThroughBtn = nil;
     self.overlayQuickBarContainer = nil;
     self.overlayPanel = nil;
     self.overlayClickThrough = NO;
@@ -147,8 +151,10 @@ static NSRect load_saved_overlay_frame(void) {
     BOOL isOpen = (self.overlayPanel != nil);
     NSString *pctStr = [NSString stringWithFormat:@"%d%%", (int)llround(self.overlayAlpha * 100.0)];
 
-    self.winOverlayBtn.title = isOpen ? @"오버레이 닫기 (⌥⌘O)" : @"오버레이 열기 (⌥⌘O)";
-    self.overlayToggleMenuItem.title = isOpen ? @"오버레이 닫기 (⌥⌘O)" : @"오버레이 열기 (⌥⌘O)";
+    self.winOverlayBtn.title = isOpen
+        ? ordr_tr(@"오버레이 닫기 (⌥⌘O)", @"Close Overlay (⌥⌘O)", @"オーバーレイを閉じる (⌥⌘O)", @"关闭悬浮窗 (⌥⌘O)")
+        : ordr_tr(@"오버레이 열기 (⌥⌘O)", @"Open Overlay (⌥⌘O)", @"オーバーレイを開く (⌥⌘O)", @"打开悬浮窗 (⌥⌘O)");
+    self.overlayToggleMenuItem.title = self.winOverlayBtn.title;
 
     self.winOverlayAlphaSlider.doubleValue = self.overlayAlpha;
     self.winOverlayAlphaLabel.stringValue = pctStr;
@@ -158,20 +164,38 @@ static NSRect load_saved_overlay_frame(void) {
     if (self.overlayBarAlphaLabel) {
         self.overlayBarAlphaLabel.stringValue = pctStr;
     }
+    if (self.overlayBarAlphaTitle) {
+        self.overlayBarAlphaTitle.stringValue = ordr_tr(@"투명도", @"Opacity", @"透明度", @"透明度");
+    }
+    if (self.overlayBarClickThroughBtn) {
+        self.overlayBarClickThroughBtn.title = ordr_tr(@"투과 (⌥⌘T)", @"Pass (⌥⌘T)", @"透過 (⌥⌘T)", @"穿透 (⌥⌘T)");
+    }
 
     NSControlStateValue ctState = self.overlayClickThrough ? NSControlStateValueOn : NSControlStateValueOff;
     self.winOverlayClickThroughCheck.state = ctState;
     self.overlayClickThroughMenuItem.state = ctState;
     self.overlayClickThroughMenuItem.title = self.overlayClickThrough
-        ? @"오버레이 클릭 투과 (ON · ⌥⌘T로 해제)"
-        : @"오버레이 클릭 투과 (OFF · ⌥⌘T)";
+        ? ordr_tr(@"오버레이 클릭 투과 (ON · ⌥⌘T로 해제)",
+                  @"Overlay Click-Through (ON · ⌥⌘T to disable)",
+                  @"クリック透過 (ON · ⌥⌘Tで解除)",
+                  @"悬浮窗鼠标穿透 (开 · ⌥⌘T关闭)")
+        : ordr_tr(@"오버레이 클릭 투과 (OFF · ⌥⌘T)",
+                  @"Overlay Click-Through (OFF · ⌥⌘T)",
+                  @"クリック透過 (OFF · ⌥⌘T)",
+                  @"悬浮窗鼠标穿透 (关 · ⌥⌘T)");
 
     if (self.overlayPanel) {
         self.overlayPanel.alphaValue = self.overlayAlpha;
         self.overlayPanel.ignoresMouseEvents = self.overlayClickThrough;
         self.overlayPanel.title = self.overlayClickThrough
-            ? @"ordr_helper_mac 로컬 조합도우미 (클릭 투과 ON · ⌥⌘T로 해제)"
-            : @"ordr_helper_mac 로컬 조합도우미 (⌥⌘O 닫기)";
+            ? ordr_tr(@"ordr_helper_mac 로컬 조합도우미 (클릭 투과 ON · ⌥⌘T로 해제)",
+                      @"ordr_helper_mac Mix Helper (Click-Through ON · ⌥⌘T)",
+                      @"ordr_helper_mac 組み合わせヘルパー (透過ON · ⌥⌘Tで解除)",
+                      @"ordr_helper_mac 合成助手 (鼠标穿透已开 · ⌥⌘T关闭)")
+            : ordr_tr(@"ordr_helper_mac 로컬 조합도우미 (⌥⌘O 닫기)",
+                      @"ordr_helper_mac Mix Helper (⌥⌘O to close)",
+                      @"ordr_helper_mac 組み合わせヘルパー (⌥⌘Oで閉じる)",
+                      @"ordr_helper_mac 合成助手 (⌥⌘O关闭)");
     }
 }
 

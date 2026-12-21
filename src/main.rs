@@ -9,7 +9,7 @@ mod server;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
 use std::thread;
 use std::time::Duration;
@@ -28,6 +28,7 @@ extern "C" {
         on_quit: extern "C" fn(),
         on_autochat_changed: extern "C" fn(i32),
         on_guard_changed: extern "C" fn(i32),
+        on_lang_changed: extern "C" fn(i32),
         on_manual_clear: extern "C" fn(),
         on_quick_chat: extern "C" fn(*const c_char),
         on_open_rules: extern "C" fn(),
@@ -35,6 +36,7 @@ extern "C" {
     );
     fn menubar_notify_clears_changed();
     fn menubar_set_session_guard(active: i32);
+    fn menubar_get_lang() -> i32;
     fn menubar_update(
         conn_state: i32,
         short_title: *const c_char,
@@ -52,6 +54,7 @@ static RELOAD_RULES_REQUESTED: AtomicBool = AtomicBool::new(false);
 static SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
 static AUTO_CHAT_ENABLED: AtomicBool = AtomicBool::new(false);
 static GUARD_ENABLED: AtomicBool = AtomicBool::new(true);
+static CURRENT_LANG: AtomicU8 = AtomicU8::new(0);
 static MANUAL_CLEAR_REQUESTED: AtomicBool = AtomicBool::new(false);
 static SHARED_SNAP: OnceLock<Arc<RwLock<Snapshot>>> = OnceLock::new();
 
@@ -69,6 +72,31 @@ extern "C" fn handle_autochat_changed(enabled: i32) {
 
 extern "C" fn handle_guard_changed(enabled: i32) {
     GUARD_ENABLED.store(enabled != 0, Ordering::Relaxed);
+}
+
+extern "C" fn handle_lang_changed(lang: i32) {
+    let clamped = if (0..=3).contains(&lang) { lang as u8 } else { 1 };
+    CURRENT_LANG.store(clamped, Ordering::Relaxed);
+}
+
+fn lang_code_str(lang: u8) -> &'static str {
+    match lang {
+        0 => "ko",
+        1 => "en",
+        2 => "ja",
+        3 => "zh",
+        _ => "en",
+    }
+}
+
+fn tr(lang: u8, ko: &'static str, en: &'static str, ja: &'static str, zh: &'static str) -> &'static str {
+    match lang {
+        0 => ko,
+        1 => en,
+        2 => ja,
+        3 => zh,
+        _ => en,
+    }
 }
 
 extern "C" fn handle_manual_clear() {
@@ -127,9 +155,11 @@ fn build_menubar_state(
     rules_error: Option<&str>,
     server_status: &str,
     map_status: &str,
+    lang: u8,
 ) -> MenubarState {
     let (conn_state, short_title) = if snap.in_game {
-        (2, format!("● {}기", snap.owned_unit_total))
+        let unit_suf = tr(lang, "기", "", "体", "个");
+        (2, format!("● {}{}", snap.owned_unit_total, unit_suf))
     } else if snap.attached {
         (1, "◐ ORDR".to_string())
     } else {
@@ -138,28 +168,32 @@ fn build_menubar_state(
 
     let mut extras = Vec::new();
     if !snap.gorosei.is_empty() {
-        extras.push(format!("오로성: {}", snap.gorosei.join("·")));
+        extras.push(format!("{}: {}", tr(lang, "오로성", "Elders", "五老星", "五老星"), snap.gorosei.join("·")));
     }
     if !snap.abilities.is_empty() {
-        extras.push(format!("특수: {}", snap.abilities.join("·")));
+        extras.push(format!("{}: {}", tr(lang, "특수", "Special", "特殊", "特殊"), snap.abilities.join("·")));
     }
     if !snap.banned.is_empty() {
-        extras.push(format!("변질 밴: {}종", snap.banned.len()));
+        extras.push(format!("{}: {}", tr(lang, "변질 밴", "Banned", "BAN", "禁用"), snap.banned.len()));
     }
     if let Some(ref evo) = snap.evolution_code {
-        extras.push(format!("진화체: {}", evo));
+        extras.push(format!("{}: {}", tr(lang, "진화체", "Evo", "進化", "进化"), evo));
     }
     if snap.attached && snap.wc3_mem_mb > 0 {
         let gb = (snap.wc3_mem_mb as f64) / 1024.0;
         if snap.wc3_mem_mb >= 5000 {
-            extras.push(format!("⚠ 페이탈 위험 (워3 {:.1}GB · 재실행 권장)", gb));
+            extras.push(format!(
+                "{} (WC3 {:.1}GB)",
+                tr(lang, "⚠ 페이탈 위험 · 재실행 권장", "⚠ Fatal Risk · Restart WC3", "⚠ フェイタル危険・再起動推奨", "⚠ 崩溃风险 · 建议重启魔兽"),
+                gb
+            ));
         } else if snap.wc3_mem_mb >= 3800 {
-            extras.push(format!("주의 · 워3 {:.1}GB", gb));
+            extras.push(format!("{} · WC3 {:.1}GB", tr(lang, "주의", "Warn", "注意", "注意"), gb));
         } else if snap.guard_active {
-            extras.push(format!("🛡 끊김방지 ON · 워3 {:.1}GB", gb));
+            extras.push(format!("{} · WC3 {:.1}GB", tr(lang, "🛡 끊김방지 ON", "🛡 Guard ON", "🛡 切断防止 ON", "🛡 防断线 ON"), gb));
         }
     } else if snap.guard_active {
-        extras.push("🛡 절전·끊김방지 활성".to_string());
+        extras.push(tr(lang, "🛡 절전·끊김방지 활성", "🛡 Anti-Disconnect Active", "🛡 スリープ・切断防止中", "🛡 防休眠防断线已启用").to_string());
     }
     let mut extra_line = if extras.is_empty() {
         rules_summary.to_string()
@@ -181,14 +215,30 @@ fn build_menubar_state(
         format!("{} · {}", map_status, server_status)
     };
 
+    let state_line = if lang == 0 {
+        snap.status_detail.clone()
+    } else if snap.in_game {
+        format!(
+            "{} · P{} · {} ({}ms)",
+            tr(lang, "실시간 연동 중", "Live", "ライブ連携中", "实时联动中"),
+            snap.local_player_id + 1,
+            snap.owned_unit_total,
+            snap.latency_ms
+        )
+    } else if snap.attached {
+        format!("{} (PID {})", tr(lang, "WC3 연결됨 · 로비", "WC3 Connected · Lobby", "WC3接続済・ロビー", "已连接魔兽 · 大厅"), snap.pid)
+    } else {
+        tr(lang, "Warcraft III 대기 중 (실행 시 자동 연동)", "Waiting for Warcraft III (auto-connects on launch)", "Warcraft III 待機中 (起動時に自動連携)", "等待魔兽争霸 III（启动后自动联动）").to_string()
+    };
+
     MenubarState {
         conn_state,
         short_title,
-        state_line: snap.status_detail.clone(),
+        state_line,
         extra_line,
         clears_line: clears_summary.to_string(),
         server_line: combined_server,
-        offset_line: format!("동적 오프셋: {}", snap.offset_summary),
+        offset_line: format!("{}: {}", tr(lang, "동적 오프셋", "Offsets", "オフセット", "偏移"), snap.offset_summary),
     }
 }
 
@@ -289,6 +339,8 @@ fn main() {
 
     let headless = args.iter().any(|a| a == "--headless");
     let background = args.iter().any(|a| a == "--background");
+    let init_lang = unsafe { menubar_get_lang() };
+    CURRENT_LANG.store(if (0..=3).contains(&init_lang) { init_lang as u8 } else { 0 }, Ordering::Relaxed);
     let shared = Arc::new(RwLock::new(Snapshot::default()));
     let shared_catalog = Arc::new(RwLock::new(MapCatalog::default()));
     let _ = SHARED_SNAP.set(Arc::clone(&shared));
@@ -359,10 +411,12 @@ fn main() {
                     wc3.reload_rules_now();
                 }
                 let mut snap = wc3.poll();
+                let lang = CURRENT_LANG.load(Ordering::Relaxed);
                 let guard_on = GUARD_ENABLED.load(Ordering::Relaxed);
                 let guard_active = guard_on && snap.attached;
                 snap.guard_enabled = guard_on;
                 snap.guard_active = guard_active;
+                snap.ui_lang = lang_code_str(lang).to_string();
                 if guard_active != last_guard_active {
                     last_guard_active = guard_active;
                     if !headless {
@@ -460,6 +514,7 @@ fn main() {
                         rules_error.as_deref(),
                         &srv_status_bg,
                         map_status,
+                        lang,
                     );
                     ticks_since_push += 1;
                     if last_pushed.as_ref() != Some(&state) || ticks_since_push >= MENUBAR_FORCE_REFRESH_TICKS {
@@ -485,6 +540,7 @@ fn main() {
                 handle_quit,
                 handle_autochat_changed,
                 handle_guard_changed,
+                handle_lang_changed,
                 handle_manual_clear,
                 handle_quick_chat,
                 handle_open_rules,

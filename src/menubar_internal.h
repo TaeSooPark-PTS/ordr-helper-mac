@@ -1,5 +1,6 @@
 // Shared declarations for the macOS menu bar UI, split across:
 //   menubar.m          core controller: status menu, mini window, quick commands, settings, FFI
+//   menubar_i18n.m     4-language auto-detection & localization (KO / EN / JA / ZH)
 //   menubar_overlay.m  on-demand WKWebView overlay (category Overlay)
 //   menubar_clears.m   clear history & stats window (category Clears)
 //   menubar_chat.m     ⚒ postchat: clipboard + optional auto-typing into Warcraft III
@@ -20,11 +21,29 @@ typedef void (*VoidCallback)(void);
 typedef void (*BoolCallback)(int32_t);
 typedef void (*StrCallback)(const char *);
 
+typedef NS_ENUM(int32_t, ORDRLang) {
+    ORDRLangKo = 0,
+    ORDRLangEn = 1,
+    ORDRLangJa = 2,
+    ORDRLangZh = 3,
+};
+
+// Localization (menubar_i18n.m)
+extern NSString *const kLanguagePrefKey;
+ORDRLang ordr_detect_system_lang(void);
+NSString *ordr_saved_lang_pref(void);
+ORDRLang ordr_current_lang(void);
+void ordr_set_lang_override_for_test(int32_t lang_or_neg1);
+NSString *ordr_lang_code_str(ORDRLang lang);
+NSString *ordr_tr(NSString *ko, NSString *en, NSString *ja, NSString *zh);
+int32_t menubar_get_lang(void);
+
 // Rust callbacks (set once in menubar_run, defined in menubar.m)
 extern VoidCallback g_on_rescan;
 extern VoidCallback g_on_quit;
 extern BoolCallback g_on_autochat_changed;
 extern BoolCallback g_on_guard_changed;
+extern BoolCallback g_on_lang_changed;
 extern VoidCallback g_on_manual_clear;
 extern StrCallback g_on_quick_chat;
 extern VoidCallback g_on_open_rules;
@@ -72,6 +91,8 @@ BOOL set_login_item_enabled(BOOL enabled, BOOL interactive);
 @property (strong) NSMenuItem *autoChatItem;
 @property (strong) NSMenuItem *guardItem;
 @property (strong) NSMenuItem *loginItem;
+@property (strong) NSMenuItem *langMenuItem;
+@property (strong) NSArray<NSMenuItem *> *langOptionItems;
 
 // Mini GUI window & controls
 @property (strong) NSWindow *panelWindow;
@@ -98,6 +119,8 @@ BOOL set_login_item_enabled(BOOL enabled, BOOL interactive);
 @property (strong) WKWebView *overlayWebView;
 @property (strong) NSSlider *overlayBarSlider;
 @property (strong) NSTextField *overlayBarAlphaLabel;
+@property (strong) NSButton *overlayBarClickThroughBtn;
+@property (strong) NSTextField *overlayBarAlphaTitle;
 @property (strong) NSView *overlayQuickBarContainer;
 @property (assign) double overlayAlpha;
 @property (assign) BOOL overlayClickThrough;
@@ -147,6 +170,8 @@ BOOL set_login_item_enabled(BOOL enabled, BOOL interactive);
 - (void)setGuardEnabledUI:(BOOL)next;
 - (void)toggleGuard:(id)sender;
 - (void)toggleGuardFromWindow:(id)sender;
+- (void)selectLanguageFromMenu:(id)sender;
+- (void)refreshLocalizedUI;
 - (void)setLoginItemEnabledUI:(BOOL)next;
 - (void)toggleLoginItem:(id)sender;
 - (void)toggleLoginItemFromWindow:(id)sender;

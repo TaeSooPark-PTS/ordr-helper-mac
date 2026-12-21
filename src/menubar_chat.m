@@ -56,7 +56,8 @@ static void restore_pasteboard_items(NSArray<NSPasteboardItem *> *saved, NSInteg
 
 static void set_postchat_status(NSString *cmd, NSString *detail) {
     if (g_controller) {
-        [g_controller setPostchatText:[NSString stringWithFormat:@"최근 ⚒: %@ (%@)", cmd, detail]];
+        NSString *prefix = ordr_tr(@"최근 ⚒", @"Last ⚒", @"直近 ⚒", @"最近 ⚒");
+        [g_controller setPostchatText:[NSString stringWithFormat:@"%@: %@ (%@)", prefix, cmd, detail]];
     }
 }
 
@@ -66,7 +67,7 @@ static void wait_and_type_in_wc3(NSRunningApplication *wc3,
                                  NSInteger ourChangeCount,
                                  int remainingAttempts) {
     if (!wc3 || wc3.terminated) {
-        set_postchat_status(cmd, @"워3 종료됨 → 클립보드 복사됨");
+        set_postchat_status(cmd, ordr_tr(@"워3 종료됨 → 클립보드 복사됨", @"WC3 closed → copied", @"WC3終了 → コピー済", @"魔兽已退出 → 已复制"));
         return;
     }
     if (wc3.active) {
@@ -84,11 +85,11 @@ static void wait_and_type_in_wc3(NSRunningApplication *wc3,
                        dispatch_get_main_queue(), ^{
             if (!wc3.active) {
                 // Focus left mid-sequence: keep the command on the clipboard for a manual paste.
-                set_postchat_status(cmd, @"포커스 이탈 → 클립보드 복사됨");
+                set_postchat_status(cmd, ordr_tr(@"포커스 이탈 → 클립보드 복사됨", @"Focus lost → copied", @"フォーカス外れ → コピー済", @"窗口失焦 → 已复制"));
                 return;
             }
             send_key_event(kKeyReturn, 0);
-            set_postchat_status(cmd, @"워3 자동 입력됨");
+            set_postchat_status(cmd, ordr_tr(@"워3 자동 입력됨", @"Auto-typed in WC3", @"WC3へ自動入力済", @"已自动输入到魔兽"));
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kClipboardRestoreDelayMs * (int64_t)NSEC_PER_MSEC)),
                            dispatch_get_main_queue(), ^{
                 restore_pasteboard_items(savedClipboard, ourChangeCount);
@@ -97,7 +98,7 @@ static void wait_and_type_in_wc3(NSRunningApplication *wc3,
         return;
     }
     if (remainingAttempts <= 0) {
-        set_postchat_status(cmd, @"워3 포커스 실패 → 클립보드 복사됨");
+        set_postchat_status(cmd, ordr_tr(@"워3 포커스 실패 → 클립보드 복사됨", @"Focus failed → copied", @"切替失敗 → コピー済", @"切换失败 → 已复制"));
         return;
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(40 * NSEC_PER_MSEC)),
@@ -136,11 +137,11 @@ int32_t menubar_post_chat(int32_t wc3_pid, const char *utf8_cmd, int32_t want_au
             NSInteger ourChangeCount = pb.changeCount;
 
             if (willType) {
-                set_postchat_status(cmd, @"워3 전환 중…");
+                set_postchat_status(cmd, ordr_tr(@"워3 전환 중…", @"Switching to WC3…", @"WC3へ切替中…", @"正在切换到魔兽…"));
             } else if (want_auto_type != 0 && !trusted) {
-                set_postchat_status(cmd, @"권한 없음 → 클립보드 복사됨");
+                set_postchat_status(cmd, ordr_tr(@"권한 없음 → 클립보드 복사됨", @"No permission → copied", @"権限なし → コピー済", @"无权限 → 已复制"));
             } else {
-                set_postchat_status(cmd, @"클립보드 복사됨");
+                set_postchat_status(cmd, ordr_tr(@"클립보드 복사됨", @"Copied to clipboard", @"コピーしました", @"已复制到剪贴板"));
             }
 
             if (willType) {
@@ -150,7 +151,7 @@ int32_t menubar_post_chat(int32_t wc3_pid, const char *utf8_cmd, int32_t want_au
                     [wc3 activateWithOptions:NSApplicationActivateAllWindows];
                     wait_and_type_in_wc3(wc3, cmd, saved, ourChangeCount, 16);
                 } else {
-                    set_postchat_status(cmd, @"워3 미실행 → 클립보드 복사됨");
+                    set_postchat_status(cmd, ordr_tr(@"워3 미실행 → 클립보드 복사됨", @"WC3 not running → copied", @"WC3未起動 → コピー済", @"魔兽未运行 → 已复制"));
                 }
             }
         });
