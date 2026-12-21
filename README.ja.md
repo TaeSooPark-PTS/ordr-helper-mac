@@ -10,7 +10,7 @@
 Mac で **Warcraft III「One Piece Random Defense (ORDR / ワンランディ)」**をプレイする際、外部サイトやログインなしで**所持ユニットを自動読み取りし、今すぐ合成できるユニットと不足素材**をリアルタイムに表示する超軽量 Mac 専用ヘルパーです。
 
 > ⬇️ **[ordr_helper_mac v0.5.2 Mac版を今すぐダウンロード (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.2/ordr_helper_mac.zip)** · [リリースノート (v0.5.2)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.2)  
-> macOS 14 以降 · Apple Silicon (M1〜M4) & Intel Mac 両対応 · 日本語 / 韓国語 / 英語 / 中国語 自動切替
+> macOS 14 以降 · Apple Silicon (Mシリーズ全機種) & Intel Mac 両対応 · 日本語 / 韓国語 / 英語 / 中国語 自動切替
 
 ![リアルタイム組み合わせヘルパー画面](docs/screenshots/helper-main.png)
 

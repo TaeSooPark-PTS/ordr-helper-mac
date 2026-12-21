@@ -10,7 +10,7 @@
 맥에서 **워크래프트 3 원피스 랜덤 디펜스(원랜디)**를 플레이할 때, 웹사이트나 로그인 없이 **지금 가진 유닛을 자동으로 읽어 조합 가능한 유닛과 남은 재료**를 바로 보여주는 초경량 맥 전용 조합도우미입니다.
 
 > ⬇️ **[ordr_helper_mac v0.5.2 맥 앱 바로 다운로드 (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.2/ordr_helper_mac.zip)** · [릴리스 노트 보기 (v0.5.2)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.2)  
-> macOS 14 이상 · 애플 실리콘(M1~M4) & 인텔 맥 모두 지원 · 한국어 / English / 日本語 / 简体中文 자동 전환
+> macOS 14 이상 · 애플 실리콘(M 시리즈 전체) & 인텔 맥 모두 지원 · 한국어 / English / 日本語 / 简体中文 자동 전환
 
 ![실시간 조합도우미 메인 화면](docs/screenshots/helper-main.png)
 

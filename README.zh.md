@@ -11,7 +11,7 @@
 无需打开网页或登录账号，自动读取本地 `ORDR` 地图数据，实时显示**当前可直接合成的单位与缺少的材料**。
 
 > ⬇️ **[立即下载 ordr_helper_mac v0.5.2 Mac 版 (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.2/ordr_helper_mac.zip)** · [查看版本说明 (v0.5.2)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.2)  
-> macOS 14 及以上 · 同时支持 Apple Silicon (M1–M4) 与 Intel Mac · 自动切换中/韩/英/日 4 种语言
+> macOS 14 及以上 · 同时支持 Apple Silicon (全系 M 芯片) 与 Intel Mac · 自动切换中/韩/英/日 4 种语言
 
 ![实时合成助手主界面](docs/screenshots/helper-main.png)
 

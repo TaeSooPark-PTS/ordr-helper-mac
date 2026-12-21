@@ -11,7 +11,7 @@ An ultra-lightweight, Mac-native **One Piece Random Defense (ORDR)** mix helper 
 No website or account login needed — it automatically reads your local `ORDR` map and tracks **what you can craft right now and what materials are missing** in real time.
 
 > ⬇️ **[Download ordr_helper_mac v0.5.2 for Mac (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.2/ordr_helper_mac.zip)** · [View Release Notes (v0.5.2)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.2)  
-> macOS 14+ · Apple Silicon (M1–M4) & Intel · Auto-switches Korean / English / Japanese / Chinese
+> macOS 14+ · Apple Silicon (all M-series) & Intel · Auto-switches Korean / English / Japanese / Chinese
 
 ![Live Mix Helper Main View](docs/screenshots/helper-main.png)
 
