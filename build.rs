@@ -6,6 +6,7 @@ use std::process::Command;
 const C_SOURCES: &[&str] = &["src/machvm.c"];
 const OBJC_SOURCES: &[&str] = &[
     "src/menubar.m",
+    "src/menubar_i18n.m",
     "src/menubar_overlay.m",
     "src/menubar_clears.m",
     "src/clear_history.m",

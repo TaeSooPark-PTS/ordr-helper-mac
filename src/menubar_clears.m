@@ -1,11 +1,17 @@
 #import "menubar_internal.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
-static NSString *format_duration_ko(NSInteger secs) {
+static NSString *format_duration_localized(NSInteger secs) {
     if (secs <= 0) return @"-";
     NSInteger m = secs / 60;
     NSInteger s = secs % 60;
-    return [NSString stringWithFormat:@"%ld분 %02ld초", (long)m, (long)s];
+    switch (ordr_current_lang()) {
+        case ORDRLangKo: return [NSString stringWithFormat:@"%ld분 %02ld초", (long)m, (long)s];
+        case ORDRLangEn: return [NSString stringWithFormat:@"%ldm %02lds", (long)m, (long)s];
+        case ORDRLangJa: return [NSString stringWithFormat:@"%ld分 %02ld秒", (long)m, (long)s];
+        case ORDRLangZh: return [NSString stringWithFormat:@"%ld分 %02ld秒", (long)m, (long)s];
+    }
+    return [NSString stringWithFormat:@"%ldm %02lds", (long)m, (long)s];
 }
 
 static NSString *format_duration_short(NSInteger secs) {
@@ -28,7 +34,10 @@ static NSString *format_duration_short(NSInteger secs) {
                                                 styleMask:style
                                                   backing:NSBackingStoreBuffered
                                                     defer:NO];
-    win.title = @"ordr_helper_mac · 클리어 기록 & 통계";
+    win.title = ordr_tr(@"ordr_helper_mac · 클리어 기록 & 통계",
+                        @"ordr_helper_mac · Clear History & Stats",
+                        @"ordr_helper_mac · クリア履歴 & 統計",
+                        @"ordr_helper_mac · 通关记录与统计");
     win.contentMinSize = NSMakeSize(700, 440);
     win.releasedWhenClosed = NO;
     win.delegate = self;
@@ -43,7 +52,11 @@ static NSString *format_duration_short(NSInteger secs) {
     statsStrip.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
 
     CGFloat cardW = floor((W - 32 - 20) / 3.0);
-    NSArray<NSString *> *titles = @[ @"클리어 수", @"최단 클리어 타임", @"평균 클리어 타임" ];
+    NSArray<NSString *> *titles = @[
+        ordr_tr(@"클리어 수", @"Clears", @"クリア数", @"通关次数"),
+        ordr_tr(@"최단 클리어 타임", @"Fastest Clear", @"最短タイム", @"最快用时"),
+        ordr_tr(@"평균 클리어 타임", @"Average Clear", @"平均タイム", @"平均用时"),
+    ];
     NSMutableArray<NSTextField *> *valFields = [NSMutableArray array];
     for (NSUInteger i = 0; i < 3; i++) {
         NSView *card = make_card(NSMakeRect((CGFloat)i * (cardW + 10.0), 0, cardW, 56));
@@ -72,20 +85,30 @@ static NSString *format_duration_short(NSInteger secs) {
     NSView *filters = [[NSView alloc] initWithFrame:NSMakeRect(16, H - 110, W - 32, 28)];
     filters.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
     self.clearSearch = [[NSSearchField alloc] initWithFrame:NSMakeRect(0, 2, W - 408, 24)];
-    self.clearSearch.placeholderString = @"유닛 코드, 기록지침, 변질 밴, 날짜 검색";
+    self.clearSearch.placeholderString = ordr_tr(@"유닛 코드, 기록지침, 변질 밴, 날짜 검색",
+                                                 @"Search unit, record, ban, or date",
+                                                 @"ユニット・記録・BAN・日付を検索",
+                                                 @"搜索单位、记录、禁用或日期");
     self.clearSearch.autoresizingMask = NSViewWidthSizable;
     self.clearSearch.target = self;
     self.clearSearch.action = @selector(filterClears:);
     [filters addSubview:self.clearSearch];
 
     self.clearPeriod = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(W - 398, 0, 112, 27) pullsDown:NO];
-    [self.clearPeriod addItemsWithTitles:@[@"전체 기간", @"오늘", @"최근 7일", @"최근 30일"]];
+    [self.clearPeriod addItemsWithTitles:@[
+        ordr_tr(@"전체 기간", @"All Time", @"全期間", @"全部时间"),
+        ordr_tr(@"오늘", @"Today", @"今日", @"今天"),
+        ordr_tr(@"최근 7일", @"Last 7 Days", @"直近7日", @"近7天"),
+        ordr_tr(@"최근 30일", @"Last 30 Days", @"直近30日", @"近30天"),
+    ]];
     self.clearPeriod.autoresizingMask = NSViewMinXMargin;
     self.clearPeriod.target = self;
     self.clearPeriod.action = @selector(filterClears:);
     [filters addSubview:self.clearPeriod];
 
-    self.clearSaveOnly = [NSButton checkboxWithTitle:@"세이브 코드 있음" target:self action:@selector(filterClears:)];
+    self.clearSaveOnly = [NSButton checkboxWithTitle:ordr_tr(@"세이브 코드 있음", @"Has Save Code", @"セーブコードあり", @"含存档码")
+                                              target:self
+                                              action:@selector(filterClears:)];
     self.clearSaveOnly.frame = NSMakeRect(W - 276, 2, 136, 24);
     self.clearSaveOnly.autoresizingMask = NSViewMinXMargin;
     [filters addSubview:self.clearSaveOnly];
@@ -112,12 +135,12 @@ static NSString *format_duration_short(NSInteger secs) {
     tv.delegate = self;
 
     NSArray<NSDictionary *> *cols = @[
-        @{ @"id": @"date", @"title": @"일시", @"w": @134 },
-        @{ @"id": @"trigger", @"title": @"감지", @"w": @74 },
-        @{ @"id": @"dur", @"title": @"시간", @"w": @58 },
-        @{ @"id": @"units", @"title": @"유닛", @"w": @52 },
-        @{ @"id": @"special", @"title": @"오로성 · 기록지침", @"w": @142 },
-        @{ @"id": @"save", @"title": @"세이브 코드", @"w": @170 },
+        @{ @"id": @"date", @"title": ordr_tr(@"일시", @"Date", @"日時", @"日期"), @"w": @134 },
+        @{ @"id": @"trigger", @"title": ordr_tr(@"감지", @"Trigger", @"検知", @"方式"), @"w": @74 },
+        @{ @"id": @"dur", @"title": ordr_tr(@"시간", @"Time", @"時間", @"用时"), @"w": @58 },
+        @{ @"id": @"units", @"title": ordr_tr(@"유닛", @"Units", @"ユニット", @"单位"), @"w": @52 },
+        @{ @"id": @"special", @"title": ordr_tr(@"오로성 · 기록지침", @"Elders · Records", @"五老星・記録", @"五老星·记录"), @"w": @142 },
+        @{ @"id": @"save", @"title": ordr_tr(@"세이브 코드", @"Save Code", @"セーブコード", @"存档码"), @"w": @170 },
     ];
     for (NSDictionary *c in cols) {
         NSTableColumn *tc = [[NSTableColumn alloc] initWithIdentifier:c[@"id"]];
@@ -147,14 +170,14 @@ static NSString *format_duration_short(NSInteger secs) {
     bottomBar.autoresizingMask = NSViewWidthSizable | NSViewMaxYMargin;
 
     NSButton *copyBtn = make_button(NSMakeRect(0, 1, 146, 24),
-                                    @"선택 세이브코드 복사",
+                                    ordr_tr(@"선택 세이브코드 복사", @"Copy Save Code", @"セーブコードコピー", @"复制存档码"),
                                     self,
                                     @selector(copySelectedClear:));
     copyBtn.controlSize = NSControlSizeSmall;
     [bottomBar addSubview:copyBtn];
 
     NSButton *refreshBtn = make_button(NSMakeRect(154, 1, 74, 24),
-                                       @"새로고침",
+                                       ordr_tr(@"새로고침", @"Refresh", @"更新", @"刷新"),
                                        self,
                                        @selector(refreshClearsAction:));
     refreshBtn.controlSize = NSControlSizeSmall;
@@ -168,14 +191,17 @@ static NSString *format_duration_short(NSInteger secs) {
     [bottomBar addSubview:self.clearsFeedbackLabel];
 
     self.clearExport = make_button(NSMakeRect(W - 32 - 248, 1, 120, 24),
-                                   @"CSV 내보내기…", self, @selector(exportClears:));
+                                   ordr_tr(@"CSV 내보내기…", @"Export CSV…", @"CSV書き出し…", @"导出 CSV…"), self, @selector(exportClears:));
     self.clearExport.controlSize = NSControlSizeSmall;
     self.clearExport.autoresizingMask = NSViewMinXMargin;
-    self.clearExport.toolTip = @"현재 목록을 세이브 코드와 파일 경로 없이 저장합니다.";
+    self.clearExport.toolTip = ordr_tr(@"현재 목록을 세이브 코드와 파일 경로 없이 저장합니다.",
+                                       @"Exports the filtered rows without save codes or file paths.",
+                                       @"セーブコードやパスを除いて一覧を書き出します。",
+                                       @"导出当前筛选结果（不含存档码与文件路径）。");
     [bottomBar addSubview:self.clearExport];
 
     NSButton *openJsonBtn = make_button(NSMakeRect(W - 32 - 122, 1, 122, 24),
-                                        @"JSON 파일 열기",
+                                        ordr_tr(@"기록 파일 열기", @"Open Log File", @"記録ファイルを開く", @"打开记录文件"),
                                         self,
                                         @selector(openClearsLog:));
     openJsonBtn.controlSize = NSControlSizeSmall;
@@ -195,7 +221,9 @@ static NSString *format_duration_short(NSInteger secs) {
 
 - (void)refreshClearsAction:(id)sender {
     [self reloadClearsWindowData];
-    if (!self.historyIncomplete) self.clearsFeedbackLabel.stringValue = @"목록을 새로고침했습니다.";
+    if (!self.historyIncomplete) {
+        self.clearsFeedbackLabel.stringValue = ordr_tr(@"목록을 새로고침했습니다.", @"List refreshed.", @"一覧を更新しました。", @"列表已刷新。");
+    }
 }
 
 - (void)reloadClearsWindowData {
@@ -242,11 +270,15 @@ static NSString *format_duration_short(NSInteger secs) {
 
     [self.clearsTable deselectAll:nil];
     self.clearRows = rows;
-    self.statTotalVal.stringValue = [NSString stringWithFormat:@"%lu회", (unsigned long)rows.count];
-    self.statFastestVal.stringValue = timed ? format_duration_ko(fastest) : @"-";
-    self.statAvgVal.stringValue = timed ? format_duration_ko(sum / timed) : @"-";
-    self.clearCount.stringValue = [NSString stringWithFormat:@"%lu / %lu건", (unsigned long)rows.count,
-                                   (unsigned long)self.allClears.count];
+    self.statTotalVal.stringValue = [NSString stringWithFormat:@"%lu%@",
+        (unsigned long)rows.count,
+        ordr_tr(@"회", @"", @"回", @"次")];
+    self.statFastestVal.stringValue = timed ? format_duration_localized(fastest) : @"-";
+    self.statAvgVal.stringValue = timed ? format_duration_localized(sum / timed) : @"-";
+    self.clearCount.stringValue = [NSString stringWithFormat:@"%lu / %lu%@",
+        (unsigned long)rows.count,
+        (unsigned long)self.allClears.count,
+        ordr_tr(@"건", @"", @"件", @"条")];
     self.clearExport.enabled = rows.count > 0;
     self.clearsFeedbackLabel.stringValue = self.historyIncomplete ? @"일부 기록을 읽지 못했습니다." : @"";
     [self.clearsTable reloadData];
@@ -278,23 +310,27 @@ static NSString *format_duration_short(NSInteger secs) {
             [NSApp presentError:error];
             return;
         }
-        self.clearsFeedbackLabel.stringValue = [NSString stringWithFormat:@"CSV %lu건 저장 완료", (unsigned long)rows.count];
+        self.clearsFeedbackLabel.stringValue = [NSString stringWithFormat:@"CSV %lu%@",
+            (unsigned long)rows.count,
+            ordr_tr(@"건 저장 완료", @" rows exported", @"件を保存しました", @"条已导出")];
     }];
 }
 
 - (void)copySelectedClear:(id)sender {
     ORDRClear *row = self.selectedClear ?: self.clearRows.firstObject;
     if (!row) {
-        self.clearsFeedbackLabel.stringValue = @"복사할 클리어 기록이 없습니다.";
+        self.clearsFeedbackLabel.stringValue = ordr_tr(@"복사할 클리어 기록이 없습니다.", @"No clear record to copy.", @"コピーする履歴がありません。", @"没有可复制的记录。");
         return;
     }
     NSString *text = row.snippet.length ? row.snippet :
-        [NSString stringWithFormat:@"ORDR 클리어 (%@ · %@%@ · %ld기)", row.dateText,
-         row.partial && row.seconds ? @"≥" : @"", format_duration_ko(row.seconds), (long)row.unitCount];
+        [NSString stringWithFormat:@"ORDR Clear (%@ · %@%@ · %ld)", row.dateText,
+         row.partial && row.seconds ? @"≥" : @"", format_duration_localized(row.seconds), (long)row.unitCount];
     NSPasteboard *pb = [NSPasteboard generalPasteboard];
     [pb clearContents];
     [pb setString:text forType:NSPasteboardTypeString];
-    self.clearsFeedbackLabel.stringValue = row.snippet.length ? @"세이브 코드를 복사했습니다." : @"클리어 요약을 복사했습니다.";
+    self.clearsFeedbackLabel.stringValue = row.snippet.length
+        ? ordr_tr(@"세이브 코드를 복사했습니다.", @"Save code copied.", @"セーブコードをコピーしました。", @"已复制存档码。")
+        : ordr_tr(@"클리어 요약을 복사했습니다.", @"Clear summary copied.", @"クリア概要をコピーしました。", @"已复制通关摘要。");
 }
 
 - (NSInteger)numberOfRowsInTableView:(NSTableView *)tableView {
@@ -312,7 +348,7 @@ static NSString *format_duration_short(NSInteger secs) {
         text = format_duration_short(record.seconds);
         if (record.partial && record.seconds) text = [@"≥" stringByAppendingString:text];
     } else if ([cid isEqualToString:@"units"]) {
-        text = [NSString stringWithFormat:@"%ld기", (long)record.unitCount];
+        text = [NSString stringWithFormat:@"%ld%@", (long)record.unitCount, ordr_tr(@"기", @"", @"体", @"个")];
     } else if ([cid isEqualToString:@"special"]) text = record.special;
     else if ([cid isEqualToString:@"save"]) text = record.snippet;
 

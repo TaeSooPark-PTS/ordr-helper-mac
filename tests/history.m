@@ -49,6 +49,7 @@ int main(int argc, const char *argv[]) {
 
         // Build native controls without showing windows, registering hotkeys or accessing user data.
         [NSApplication sharedApplication];
+        ordr_set_lang_override_for_test(ORDRLangKo);
         OrdrMenuController *ui = [[OrdrMenuController alloc] init];
         [ui buildClearsWindowIfNeeded];
         [ui syncOverlayControls];
@@ -75,6 +76,23 @@ int main(int argc, const char *argv[]) {
         assert(ui.clearRows.count == 0 && !ui.clearExport.enabled);
         assert([ui.statAvgVal.stringValue isEqual:@"-"]);
         assert(![ui.clearDetails.string containsString:@"2enA"]);
+
+        // Verify 4-language auto/manual switching on clear stats formatting (EN / JA / ZH).
+        ui.clearSearch.stringValue = @"";
+        ui.clearSaveOnly.state = NSControlStateValueOff;
+        ordr_set_lang_override_for_test(ORDRLangEn);
+        [ui filterClears:nil];
+        assert([ui.statTotalVal.stringValue isEqual:@"3"]);
+        assert([ui.statFastestVal.stringValue isEqual:@"2m 00s"]);
+        ordr_set_lang_override_for_test(ORDRLangJa);
+        [ui filterClears:nil];
+        assert([ui.statTotalVal.stringValue isEqual:@"3回"]);
+        assert([ui.statFastestVal.stringValue isEqual:@"2分 00秒"]);
+        ordr_set_lang_override_for_test(ORDRLangZh);
+        [ui filterClears:nil];
+        assert([ui.statTotalVal.stringValue isEqual:@"3次"]);
+        assert([ui.statFastestVal.stringValue isEqual:@"2分 00秒"]);
+        ordr_set_lang_override_for_test(-1);
 
         assert([@"[" writeToFile:archive atomically:YES encoding:NSUTF8StringEncoding error:nil]);
         assert(read_clear_history(paths, &incomplete).count == 2 && incomplete);

@@ -782,6 +782,13 @@ button { cursor: pointer; background: none; border: none; }
     <div id="connPill" class="conn-pill"><span class="dot"></span><span id="connText">연결 대기</span></div>
     <div id="mapBadge" class="map-badge" title="자동 감지된 ORDR 맵">맵 로딩 중…</div>
     <div class="header-spacer"></div>
+    <select id="langSel" class="hdr-btn" style="padding:3px 6px;" title="Language / 언어">
+      <option value="auto">🌐 Auto</option>
+      <option value="ko">🇰🇷 한국어</option>
+      <option value="en">🇺🇸 EN</option>
+      <option value="ja">🇯🇵 日本語</option>
+      <option value="zh">🇨🇳 中文</option>
+    </select>
     <button id="modeBtn" class="hdr-btn" title="실시간 WC3 연동 / 수동 시뮬레이션 전환">수동 시뮬</button>
     <button id="resetBtn" class="hdr-btn danger" title="수동 입력 초기화">초기화</button>
   </div>
@@ -793,7 +800,7 @@ button { cursor: pointer; background: none; border: none; }
   <div id="handDock" class="hand-dock">
     <div class="hand-head">
       <div class="hand-title">
-        <span>보유 패 · 흔함 9종</span>
+        <span id="handTitleLabel">보유 패 · 흔함 9종</span>
         <span id="handHint" class="hand-hint">좌클릭 +1 · 우클릭 -1</span>
       </div>
       <button id="toggleHandBtn" class="hdr-btn" style="padding:2px 7px;font-size:10.5px;">접기</button>
@@ -849,38 +856,283 @@ button { cursor: pointer; background: none; border: none; }
 (() => {
   'use strict';
 
-  const TIER_META = {
-    transcendent: { label: '초월', color: '#eab308', rank: 12 },
-    immortal:     { label: '불멸', color: '#f43f5e', rank: 11 },
-    eternal:      { label: '영원', color: '#a855f7', rank: 10 },
-    limited:      { label: '제한', color: '#14b8a6', rank: 9 },
-    mythic:       { label: '신비', color: '#ec4899', rank: 8 },
-    altered:      { label: '변화', color: '#f97316', rank: 7 },
-    distorted:    { label: '왜곡', color: '#d946ef', rank: 6 },
-    hidden:       { label: '히든', color: '#3b82f6', rank: 5 },
-    legend:       { label: '전설', color: '#ef4444', rank: 4 },
-    rare:         { label: '희귀', color: '#8b5cf6', rank: 3 },
-    special:      { label: '특별', color: '#0284c7', rank: 2 },
-    uncommon:     { label: '안흔함', color: '#16a34a', rank: 1 },
-    common:       { label: '흔함', color: '#64748b', rank: 0 },
-    token:        { label: '기타', color: '#475569', rank: -1 },
+  const I18N = {
+    ko: {
+      tiers: { all:'전체', transcendent:'초월', immortal:'불멸', eternal:'영원', limited:'제한', mythic:'신비', altered:'변화', distorted:'왜곡', hidden:'히든', legend:'전설', rare:'희귀', special:'특별', uncommon:'안흔함', common:'흔함', token:'기타' },
+      attrs: { ready:'✓ 조합 가능', fav:'★ 즐겨찾기', magic:'🔵 마딜', phys:'🔴 물딜', armor:'🛡 방깍', slow:'❄ 이감', stun:'⚡ 스턴', magicAmp:'✨ 마증/마방', utility:'🧭 탐색/유틸' },
+      sort: { pct:'조합률 높은순', tier:'등급 높은순', armor:'방깍 높은순', slow:'이감 높은순', name:'이름순' },
+      searchPh: '유닛명 · 초성(ㄹㅂㅋ) · 명령어 · 스킬 검색…',
+      simLive: n => `시뮬레이션 (WC3 ${n}기)`,
+      liveCnt: n => `LIVE · ${n}기`,
+      lobby: 'WC3 로비',
+      simMode: '시뮬레이션 모드',
+      mapLoading: '맵 탐색 중…',
+      backLive: 'LIVE 복귀',
+      manualSim: '수동 시뮬',
+      reset: '초기화',
+      handTitle: '보유 패 · 흔함 9종',
+      handHintLive: '실시간 WC3 보유 유닛 자동 연동',
+      handHintSim: '좌클릭 +1 · 우클릭 -1',
+      collapse: '접기',
+      expand: '펼치기',
+      owned: '보유', unitUnit: '기', kindUnit: '종',
+      armorSum: '방깍 합', maxSlow: '최대 이감', stun: '스턴', util: '유틸',
+      elders: '오로성', banned: '변질 밴',
+      guardOn: '연결 보호 활성', guardWait: '연결 보호 대기',
+      wc3Ram: '워3 RAM', fatalWarn: ' 페이탈 주의!', warnNote: ' 주의',
+      hdWarn: 'HD모드 페이탈 주의',
+      showing: (a, b) => `표시 ${a} / 전체 ${b}종`,
+      readySum: (d, c) => `바로 조합 ${d} · 하위 조합가능 ${c}`,
+      emptyMapTitle: 'ORDR 맵 데이터 대기 중',
+      emptyMapBody: 'Maps/Download 폴더의 ORDR*.w3x를 자동 스캔하고 있습니다.',
+      emptyFilterTitle: '조건에 맞는 유닛이 없습니다',
+      emptyFilterBody: '필터나 검색어를 조정해 보세요.',
+      tagBan: '밴', tagDesync: '⚠맥멀티주의', tagMag: '마딜', tagPhy: '물딜', tagHyb: '하이브리드',
+      tagArm: v => `방-${v}`, tagSlw: v => `이감${v}%`, tagStn: '스턴', tagUtl: '유틸',
+      progSpecial: '특수/랜덤', progDirect: '바로 조합!', progChain: '재료 100%',
+      backList: '← 목록',
+      desyncBanner: '<b>⚠ 맥 멀티플레이 튕김(디싱크) 주의 유닛</b><br>멀티 방에서 맥 유저가 조합 시 방장이 튕기는 맵 버그가 보고된 유닛입니다. (싱글플레이에서는 정상 동작)',
+      atk: '공격력', cd: '공속', dps: '평타 DPS', rng: '사거리',
+      chatTitle: '⚒ 채팅 조합 명령어 (클릭 시 복사/자동입력)',
+      wood: '🪵 목재', gold: '🪙 골드',
+      missTitle: '부족한 기본 재료 요약',
+      allReadyDirect: '✓ 모든 재료 보유 완료! (바로 조합 가능)',
+      allReadySub: '✓ 모든 재료 보유 완료! (하위 유닛 먼저 조합)',
+      treeTitle: '조합 재료 트리 (클릭해 이동)',
+      treeOk: (h, n) => `보유 ✓ (${h}/${n})`,
+      treeSub: '조합가능 ⚡',
+      treeMiss: (h, n) => `${h}/${n} 부족`,
+      upTitle: n => `상위 조합 (${n}종)`,
+      skTitle: n => `보유 스킬 (${n})`,
+      toastTyped: '워3 채팅 자동 입력됨',
+      toastCopied: '클립보드에 복사됨 (Enter → Ctrl+V)',
+      toastFail: '명령어 전송 실패',
+      toastErr: '로컬 브릿지 연결 오류',
+      toastReset: '수동 입력을 초기화했습니다',
+      toastNewMap: m => `새 맵 자동 적용됨: ${m}`,
+      conds: { UBAN:'중복 불가', KING:'패왕의 길', PICK:'랜덤전용 선택', GREN:'그린블러드', SPEC:'특수 조건', RDUN:'랜덤 조건' },
+    },
+    en: {
+      tiers: { all:'All', transcendent:'Transcend', immortal:'Immortal', eternal:'Eternal', limited:'Limited', mythic:'Mythic', altered:'Altered', distorted:'Distorted', hidden:'Hidden', legend:'Legend', rare:'Rare', special:'Special', uncommon:'Uncommon', common:'Common', token:'Other' },
+      attrs: { ready:'✓ Craft Ready', fav:'★ Favorites', magic:'🔵 Magic', phys:'🔴 Phys', armor:'🛡 Armor', slow:'❄ Slow', stun:'⚡ Stun', magicAmp:'✨ Mag Amp', utility:'🧭 Utility' },
+      sort: { pct:'Highest %', tier:'Highest Tier', armor:'Armor Shred', slow:'Slow %', name:'Name' },
+      searchPh: 'Search unit, command, or skill…',
+      simLive: n => `Sim (WC3 ${n})`,
+      liveCnt: n => `LIVE · ${n}`,
+      lobby: 'WC3 Lobby',
+      simMode: 'Simulation Mode',
+      mapLoading: 'Scanning map…',
+      backLive: 'Back to LIVE',
+      manualSim: 'Manual Sim',
+      reset: 'Reset',
+      handTitle: 'Owned Hand · 9 Base Units',
+      handHintLive: 'Auto-synced live from Warcraft III',
+      handHintSim: 'Left-click +1 · Right-click -1',
+      collapse: 'Hide',
+      expand: 'Show',
+      owned: 'Owned', unitUnit: '', kindUnit: '',
+      armorSum: 'Armor', maxSlow: 'Max Slow', stun: 'Stun', util: 'Utility',
+      elders: 'Elders', banned: 'Banned',
+      guardOn: 'Guard Active', guardWait: 'Guard Standby',
+      wc3Ram: 'WC3 RAM', fatalWarn: ' Fatal Risk!', warnNote: ' High',
+      hdWarn: 'HD Mode Fatal Risk',
+      showing: (a, b) => `Showing ${a} / ${b}`,
+      readySum: (d, c) => `Craft now ${d} · Chain ready ${c}`,
+      emptyMapTitle: 'Waiting for ORDR Map',
+      emptyMapBody: 'Auto-scanning Maps/Download for ORDR*.w3x.',
+      emptyFilterTitle: 'No matching units',
+      emptyFilterBody: 'Try adjusting filters or search text.',
+      tagBan: 'BAN', tagDesync: '⚠Mac Multi', tagMag: 'Magic', tagPhy: 'Phys', tagHyb: 'Hybrid',
+      tagArm: v => `Arm-${v}`, tagSlw: v => `Slow ${v}%`, tagStn: 'Stun', tagUtl: 'Util',
+      progSpecial: 'Special', progDirect: 'Craft Now!', progChain: '100% Ready',
+      backList: '← List',
+      desyncBanner: '<b>⚠ Mac Multiplayer Desync Warning</b><br>Crafting this unit on Mac in multiplayer lobbies has been reported to crash the host. (Safe in single-player)',
+      atk: 'Attack', cd: 'Speed', dps: 'Auto DPS', rng: 'Range',
+      chatTitle: '⚒ Chat Combine Commands (click to copy/auto-type)',
+      wood: '🪵 Wood', gold: '🪙 Gold',
+      missTitle: 'Missing Base Materials',
+      allReadyDirect: '✓ All materials owned! (Ready to craft now)',
+      allReadySub: '✓ All materials owned! (Craft sub-units first)',
+      treeTitle: 'Recipe Tree (click to jump)',
+      treeOk: (h, n) => `Owned ✓ (${h}/${n})`,
+      treeSub: 'Craftable ⚡',
+      treeMiss: (h, n) => `${h}/${n} missing`,
+      upTitle: n => `Upgrades Into (${n})`,
+      skTitle: n => `Skills (${n})`,
+      toastTyped: 'Auto-typed in WC3',
+      toastCopied: 'Copied to clipboard (Enter → Ctrl+V)',
+      toastFail: 'Failed to send command',
+      toastErr: 'Local bridge error',
+      toastReset: 'Manual hand cleared',
+      toastNewMap: m => `New map auto-loaded: ${m}`,
+      conds: { UBAN:'No Duplicates', KING:"King's Path", PICK:'Random Pick', GREN:'Green Blood', SPEC:'Special', RDUN:'Random' },
+    },
+    ja: {
+      tiers: { all:'すべて', transcendent:'超越', immortal:'不滅', eternal:'永遠', limited:'制限', mythic:'神秘', altered:'変化', distorted:'歪曲', hidden:'ヒドゥン', legend:'伝説', rare:'レア', special:'スペシャル', uncommon:'アンコモン', common:'コモン', token:'その他' },
+      attrs: { ready:'✓ 合成可能', fav:'★ お気に入り', magic:'🔵 魔法', phys:'🔴 物理', armor:'🛡 防御減', slow:'❄ 減速', stun:'⚡ スタン', magicAmp:'✨ 魔法増幅', utility:'🧭 ユーティリティ' },
+      sort: { pct:'完成度順', tier:'グレード順', armor:'防御減少順', slow:'減速順', name:'名前順' },
+      searchPh: 'ユニット名・コマンド・スキルを検索…',
+      simLive: n => `練習 (WC3 ${n}体)`,
+      liveCnt: n => `LIVE · ${n}体`,
+      lobby: 'WC3 ロビー',
+      simMode: '練習モード',
+      mapLoading: 'マップ検索中…',
+      backLive: 'LIVEに戻る',
+      manualSim: '手動練習',
+      reset: 'リセット',
+      handTitle: '所持ユニット・基本9種',
+      handHintLive: 'Warcraft III からリアルタイム自動連携',
+      handHintSim: '左クリック +1 · 右クリック -1',
+      collapse: '閉じる',
+      expand: '開く',
+      owned: '所持', unitUnit: '体', kindUnit: '種',
+      armorSum: '防御減合計', maxSlow: '最大減速', stun: 'スタン', util: '補助',
+      elders: '五老星', banned: 'BAN',
+      guardOn: '切断防止 稼働中', guardWait: '切断防止 待機中',
+      wc3Ram: 'WC3 RAM', fatalWarn: ' フェイタル注意!', warnNote: ' 注意',
+      hdWarn: 'HD設定フェイタル注意',
+      showing: (a, b) => `表示 ${a} / 全 ${b}種`,
+      readySum: (d, c) => `即合成 ${d} · 下位から合成可 ${c}`,
+      emptyMapTitle: 'ORDR マップ待機中',
+      emptyMapBody: 'Maps/Download の ORDR*.w3x を自動スキャンしています。',
+      emptyFilterTitle: '一致するユニットがありません',
+      emptyFilterBody: 'フィルターや検索語を変更してください。',
+      tagBan: 'BAN', tagDesync: '⚠Macマルチ注意', tagMag: '魔法', tagPhy: '物理', tagHyb: '複合',
+      tagArm: v => `防-${v}`, tagSlw: v => `減速${v}%`, tagStn: 'スタン', tagUtl: '補助',
+      progSpecial: '特殊/ランダム', progDirect: '即合成OK!', progChain: '素材100%',
+      backList: '← 一覧',
+      desyncBanner: '<b>⚠ Mac マルチプレイ強制終了注意ユニット</b><br>マルチ部屋で Mac プレイヤーが合成するとホストが落ちるマップ不具合が報告されています。（シングルプレイでは問題なし）',
+      atk: '攻撃力', cd: '攻速', dps: '通常DPS', rng: '射程',
+      chatTitle: '⚒ チャット合成コマンド (クリックでコピー/自動入力)',
+      wood: '🪵 木材', gold: '🪙 ゴールド',
+      missTitle: '不足している基本素材',
+      allReadyDirect: '✓ すべての素材が揃いました！（すぐ合成可能）',
+      allReadySub: '✓ 素材は揃っています！（下位ユニットから合成）',
+      treeTitle: '合成ツリー (クリックで移動)',
+      treeOk: (h, n) => `所持 ✓ (${h}/${n})`,
+      treeSub: '合成可能 ⚡',
+      treeMiss: (h, n) => `${h}/${n} 不足`,
+      upTitle: n => `上位合成 (${n}種)`,
+      skTitle: n => `スキル (${n})`,
+      toastTyped: 'WC3チャットに自動入力しました',
+      toastCopied: 'コピーしました (Enter → Ctrl+V)',
+      toastFail: 'コマンド送信失敗',
+      toastErr: 'ローカル接続エラー',
+      toastReset: '手動入力をリセットしました',
+      toastNewMap: m => `新マップを自動適用: ${m}`,
+      conds: { UBAN:'重複不可', KING:'覇王の道', PICK:'ランダム選択', GREN:'グリーンブラッド', SPEC:'特殊条件', RDUN:'ランダム条件' },
+    },
+    zh: {
+      tiers: { all:'全部', transcendent:'超越', immortal:'不朽', eternal:'永恒', limited:'限定', mythic:'神秘', altered:'变化', distorted:'扭曲', hidden:'隐藏', legend:'传说', rare:'稀有', special:'特别', uncommon:'罕见', common:'普通', token:'其他' },
+      attrs: { ready:'✓ 可合成', fav:'★ 收藏', magic:'🔵 法伤', phys:'🔴 物伤', armor:'🛡 减甲', slow:'❄ 减速', stun:'⚡ 眩晕', magicAmp:'✨ 法术增伤', utility:'🧭 功能' },
+      sort: { pct:'完成度从高到低', tier:'品级从高到低', armor:'减甲从高到低', slow:'减速从高到低', name:'按名称' },
+      searchPh: '搜索单位名、指令或技能…',
+      simLive: n => `模拟 (魔兽 ${n}个)`,
+      liveCnt: n => `LIVE · ${n}个`,
+      lobby: '魔兽大厅',
+      simMode: '模拟模式',
+      mapLoading: '扫描地图中…',
+      backLive: '返回实时',
+      manualSim: '手动模拟',
+      reset: '重置',
+      handTitle: '持有单位 · 9种基础单位',
+      handHintLive: '已实时自动同步魔兽争霸 III',
+      handHintSim: '左键 +1 · 右键 -1',
+      collapse: '收起',
+      expand: '展开',
+      owned: '持有', unitUnit: '个', kindUnit: '种',
+      armorSum: '总减甲', maxSlow: '最高减速', stun: '眩晕', util: '功能',
+      elders: '五老星', banned: '禁用',
+      guardOn: '防断线已启用', guardWait: '防断线待机',
+      wc3Ram: '魔兽内存', fatalWarn: ' 崩溃风险!', warnNote: ' 偏高',
+      hdWarn: '高清画质易崩溃',
+      showing: (a, b) => `显示 ${a} / 共 ${b}种`,
+      readySum: (d, c) => `立即可合 ${d} · 材料齐备 ${c}`,
+      emptyMapTitle: '等待 ORDR 地图数据',
+      emptyMapBody: '正在自动扫描 Maps/Download 中的 ORDR*.w3x。',
+      emptyFilterTitle: '没有符合条件的单位',
+      emptyFilterBody: '请调整筛选条件或搜索词。',
+      tagBan: '禁', tagDesync: '⚠Mac联机注意', tagMag: '法伤', tagPhy: '物伤', tagHyb: '混合',
+      tagArm: v => `甲-${v}`, tagSlw: v => `减速${v}%`, tagStn: '眩晕', tagUtl: '功能',
+      progSpecial: '特殊/随机', progDirect: '立即可合!', progChain: '材料100%',
+      backList: '← 列表',
+      desyncBanner: '<b>⚠ Mac 联机掉线风险提示</b><br>据反馈，Mac 玩家在多人联机房间合成该单位可能导致房主掉线（单人模式不受影响）。',
+      atk: '攻击力', cd: '攻速', dps: '普攻DPS', rng: '射程',
+      chatTitle: '⚒ 聊天合成指令（点击复制 / 自动输入）',
+      wood: '🪵 木材', gold: '🪙 金币',
+      missTitle: '缺少的基础材料汇总',
+      allReadyDirect: '✓ 所需材料已全部集齐！（可立即合成）',
+      allReadySub: '✓ 基础材料已集齐！（请先合成下位单位）',
+      treeTitle: '合成材料树（点击跳转）',
+      treeOk: (h, n) => `已拥有 ✓ (${h}/${n})`,
+      treeSub: '可合成 ⚡',
+      treeMiss: (h, n) => `缺 ${n - h}/${n}`,
+      upTitle: n => `可进阶为 (${n}种)`,
+      skTitle: n => `技能详情 (${n})`,
+      toastTyped: '已自动输入到魔兽聊天框',
+      toastCopied: '已复制到剪贴板 (Enter → Ctrl+V)',
+      toastFail: '指令发送失败',
+      toastErr: '本地连接错误',
+      toastReset: '已重置手动模拟',
+      toastNewMap: m => `已自动加载新地图: ${m}`,
+      conds: { UBAN:'不可重复', KING:'霸王之路', PICK:'随机专属', GREN:'绿血', SPEC:'特殊条件', RDUN:'随机条件' },
+    },
   };
+
+  function detectBrowserLang() {
+    const raw = (navigator.language || 'ko').toLowerCase();
+    if (raw.startsWith('ko')) return 'ko';
+    if (raw.startsWith('ja')) return 'ja';
+    if (raw.startsWith('zh')) return 'zh';
+    return 'en';
+  }
+
+  let langPref = 'auto';
+  try {
+    const saved = localStorage.getItem('ordr_helper_lang');
+    if (saved && ['auto', 'ko', 'en', 'ja', 'zh'].includes(saved)) langPref = saved;
+  } catch (_) {}
+
+  function activeLang() {
+    if (langPref !== 'auto') return langPref;
+    if (liveState && liveState.lang && I18N[liveState.lang]) return liveState.lang;
+    return detectBrowserLang();
+  }
+
+  function L() {
+    return I18N[activeLang()] || I18N.ko;
+  }
+
+  const TIER_META = {
+    transcendent: { color: '#eab308', rank: 12 },
+    immortal:     { color: '#f43f5e', rank: 11 },
+    eternal:      { color: '#a855f7', rank: 10 },
+    limited:      { color: '#14b8a6', rank: 9 },
+    mythic:       { color: '#ec4899', rank: 8 },
+    altered:      { color: '#f97316', rank: 7 },
+    distorted:    { color: '#d946ef', rank: 6 },
+    hidden:       { color: '#3b82f6', rank: 5 },
+    legend:       { color: '#ef4444', rank: 4 },
+    rare:         { color: '#8b5cf6', rank: 3 },
+    special:      { color: '#0284c7', rank: 2 },
+    uncommon:     { color: '#16a34a', rank: 1 },
+    common:       { color: '#64748b', rank: 0 },
+    token:        { color: '#475569', rank: -1 },
+  };
+
+  function tierLabel(t) {
+    return L().tiers[t] || t;
+  }
 
   const TIER_ORDER = [
     'all', 'transcendent', 'immortal', 'eternal', 'limited', 'mythic',
     'hidden', 'legend', 'altered', 'distorted', 'rare', 'special', 'uncommon'
   ];
 
-  const ATTR_FILTERS = [
-    { id: 'ready',   label: '✓ 조합 가능', cls: 'ready-pill' },
-    { id: 'fav',     label: '★ 즐겨찾기' },
-    { id: 'magic',   label: '🔵 마딜' },
-    { id: 'phys',    label: '🔴 물딜' },
-    { id: 'armor',   label: '🛡 방깍' },
-    { id: 'slow',    label: '❄ 이감' },
-    { id: 'stun',    label: '⚡ 스턴' },
-    { id: 'magicAmp',label: '✨ 마증/마방' },
-    { id: 'utility', label: '🧭 탐색/유틸' },
+  const ATTR_FILTER_IDS = [
+    { id: 'ready', cls: 'ready-pill' },
+    { id: 'fav' }, { id: 'magic' }, { id: 'phys' }, { id: 'armor' },
+    { id: 'slow' }, { id: 'stun' }, { id: 'magicAmp' }, { id: 'utility' },
   ];
 
   const CHOSEONG = [
@@ -928,6 +1180,7 @@ button { cursor: pointer; background: none; border: none; }
   let liveState = {
     attached: false,
     inGame: false,
+    lang: '',
     guardEnabled: true,
     guardActive: false,
     wc3MemMb: 0,
@@ -963,10 +1216,12 @@ button { cursor: pointer; background: none; border: none; }
   const $connPill = document.getElementById('connPill');
   const $connText = document.getElementById('connText');
   const $mapBadge = document.getElementById('mapBadge');
+  const $langSel = document.getElementById('langSel');
   const $modeBtn = document.getElementById('modeBtn');
   const $resetBtn = document.getElementById('resetBtn');
   const $statsStrip = document.getElementById('statsStrip');
   const $handDock = document.getElementById('handDock');
+  const $handTitleLabel = document.getElementById('handTitleLabel');
   const $handHint = document.getElementById('handHint');
   const $toggleHandBtn = document.getElementById('toggleHandBtn');
   const $commonRow = document.getElementById('commonRow');
@@ -1208,6 +1463,7 @@ button { cursor: pointer; background: none; border: none; }
 
   // Post chat command to local Rust server (same-origin POST + X-ORDR-Local header)
   async function sendCraftCommand(cmd) {
+    const t = L();
     try {
       const resp = await fetch('/api/postchat/' + encodeURIComponent(cmd), {
         method: 'POST',
@@ -1215,47 +1471,54 @@ button { cursor: pointer; background: none; border: none; }
       });
       const data = await resp.json();
       if (data && data.ok) {
-        const modeTxt = data.mode === 'typed' ? '워3 채팅 자동 입력됨' : '클립보드에 복사됨 (Enter → Ctrl+V)';
+        const modeTxt = data.mode === 'typed' ? t.toastTyped : t.toastCopied;
         showToast(`⚒ '${data.command}' ${modeTxt}`);
       } else {
-        showToast('명령어 전송 실패');
+        showToast(t.toastFail);
       }
     } catch (_) {
-      showToast('로컬 브릿지 연결 오류');
+      showToast(t.toastErr);
     }
   }
 
   // Renderers
   function renderHeader() {
+    const t = L();
+    $langSel.value = langPref;
+    $searchInput.placeholder = t.searchPh;
+    $resetBtn.textContent = t.reset;
+    $handTitleLabel.textContent = t.handTitle;
+    $toggleHandBtn.textContent = $handDock.classList.contains('collapsed') ? t.expand : t.collapse;
+    $detailClose.textContent = t.backList;
+    for (const opt of $sortSel.options) {
+      if (t.sort[opt.value]) opt.textContent = t.sort[opt.value];
+    }
+
     $connPill.className = 'conn-pill' + (liveState.inGame ? ' live' : liveState.attached ? ' lobby' : '');
     if (liveState.inGame) {
-      $connText.textContent = simMode
-        ? `시뮬레이션 (WC3 ${liveState.ownedTotal}기)`
-        : `LIVE · ${liveState.ownedTotal}기`;
+      $connText.textContent = simMode ? t.simLive(liveState.ownedTotal) : t.liveCnt(liveState.ownedTotal);
     } else if (liveState.attached) {
-      $connText.textContent = 'WC3 로비';
+      $connText.textContent = t.lobby;
     } else {
-      $connText.textContent = '시뮬레이션 모드';
+      $connText.textContent = t.simMode;
     }
 
     if (catalog && catalog.ready) {
       $mapBadge.textContent = `🗺 ${catalog.mapLabel}`;
-      $mapBadge.title = `${catalog.mapName} (${catalog.unitCount}유닛 · ${catalog.recipeCount}조합 · ${catalog.iconCount}아이콘)`;
+      $mapBadge.title = `${catalog.mapName} (${catalog.unitCount} / ${catalog.recipeCount} / ${catalog.iconCount})`;
     } else {
-      $mapBadge.textContent = liveState.mapStatus || '맵 탐색 중…';
+      $mapBadge.textContent = t.mapLoading;
     }
 
     if (liveState.inGame) {
       $modeBtn.style.display = '';
-      $modeBtn.textContent = simMode ? 'LIVE 복귀' : '수동 시뮬';
+      $modeBtn.textContent = simMode ? t.backLive : t.manualSim;
       $modeBtn.classList.toggle('active', simMode);
     } else {
       $modeBtn.style.display = 'none';
     }
     $resetBtn.style.display = isLiveControlled() ? 'none' : '';
-    $handHint.textContent = isLiveControlled()
-      ? '실시간 WC3 보유 유닛 자동 연동'
-      : '좌클릭 +1 · 우클릭 -1';
+    $handHint.textContent = isLiveControlled() ? t.handHintLive : t.handHintSim;
   }
 
   function renderStats(inv, bannedSet) {
@@ -1263,6 +1526,7 @@ button { cursor: pointer; background: none; border: none; }
       $statsStrip.innerHTML = '';
       return;
     }
+    const t = L();
     let totalOwned = 0;
     let totalArmor = 0;
     let maxSlow = 0;
@@ -1287,31 +1551,31 @@ button { cursor: pointer; background: none; border: none; }
     const armorCls = totalArmor >= 90 ? 'good' : totalArmor >= 40 ? 'warn' : '';
     const slowCls = maxSlow >= 40 ? 'good' : maxSlow >= 20 ? 'warn' : '';
     let html = `
-      <div class="stat-chip"><span class="k">보유</span><span class="v">${totalOwned}기</span></div>
-      <div class="stat-chip ${armorCls}"><span class="k">방깍 합</span><span class="v">-${totalArmor}</span></div>
-      <div class="stat-chip ${slowCls}"><span class="k">최대 이감</span><span class="v">${maxSlow}%</span></div>
-      <div class="stat-chip"><span class="k">스턴</span><span class="v">${stunCount}종</span></div>
-      <div class="stat-chip"><span class="k">유틸</span><span class="v">${utilCount}종</span></div>
+      <div class="stat-chip"><span class="k">${t.owned}</span><span class="v">${totalOwned}${t.unitUnit}</span></div>
+      <div class="stat-chip ${armorCls}"><span class="k">${t.armorSum}</span><span class="v">-${totalArmor}</span></div>
+      <div class="stat-chip ${slowCls}"><span class="k">${t.maxSlow}</span><span class="v">${maxSlow}%</span></div>
+      <div class="stat-chip"><span class="k">${t.stun}</span><span class="v">${stunCount}${t.kindUnit}</span></div>
+      <div class="stat-chip"><span class="k">${t.util}</span><span class="v">${utilCount}${t.kindUnit}</span></div>
     `;
     if (liveState.gorosei && liveState.gorosei.length > 0) {
-      html += `<div class="stat-chip warn"><span class="k">오로성</span><span class="v">${esc(liveState.gorosei.join('·'))}</span></div>`;
+      html += `<div class="stat-chip warn"><span class="k">${t.elders}</span><span class="v">${esc(liveState.gorosei.join('·'))}</span></div>`;
     }
     if (bannedSet.size > 0) {
-      html += `<div class="stat-chip ban"><span class="k">변질 밴</span><span class="v">${bannedSet.size}종</span></div>`;
+      html += `<div class="stat-chip ban"><span class="k">${t.banned}</span><span class="v">${bannedSet.size}${t.kindUnit}</span></div>`;
     }
     if (liveState.guardEnabled) {
       const gCls = liveState.guardActive ? 'good' : '';
-      const gTxt = liveState.guardActive ? '연결 보호 활성' : '연결 보호 대기';
-      html += `<div class="stat-chip ${gCls}" title="게임 중 맥 절전·네트워크 끊김 차단 및 메모리 감시"><span class="k">🛡</span><span class="v">${gTxt}</span></div>`;
+      const gTxt = liveState.guardActive ? t.guardOn : t.guardWait;
+      html += `<div class="stat-chip ${gCls}"><span class="k">🛡</span><span class="v">${gTxt}</span></div>`;
     }
     if (liveState.attached && liveState.wc3MemMb > 0) {
       const gb = (liveState.wc3MemMb / 1024).toFixed(1);
       const mCls = liveState.wc3MemMb >= 5000 ? 'ban' : liveState.wc3MemMb >= 3800 ? 'warn' : 'good';
-      const mNote = liveState.wc3MemMb >= 5000 ? ' 페이탈 주의!' : liveState.wc3MemMb >= 3800 ? ' 주의' : '';
-      html += `<div class="stat-chip ${mCls}" title="워크래프트3 실시간 메모리 사용량 (장시간 플레이로 5GB 이상 올라가면 다음 판 전 재실행 권장)"><span class="k">워3 RAM</span><span class="v">${gb}GB${mNote}</span></div>`;
+      const mNote = liveState.wc3MemMb >= 5000 ? t.fatalWarn : liveState.wc3MemMb >= 3800 ? t.warnNote : '';
+      html += `<div class="stat-chip ${mCls}"><span class="k">${t.wc3Ram}</span><span class="v">${gb}GB${mNote}</span></div>`;
     }
     if (liveState.wc3HdWarning) {
-      html += `<div class="stat-chip warn" title="리포지드 HD 그래픽은 페이탈 발생률이 높습니다. 클래식 그래픽을 권장합니다."><span class="k">⚠</span><span class="v">HD모드 페이탈 주의</span></div>`;
+      html += `<div class="stat-chip warn"><span class="k">⚠</span><span class="v">${t.hdWarn}</span></div>`;
     }
     $statsStrip.innerHTML = html;
   }
@@ -1370,19 +1634,20 @@ button { cursor: pointer; background: none; border: none; }
       }
     }
 
+    const t = L();
     $tierTabs.innerHTML = TIER_ORDER
-      .filter(t => t === 'all' || (tierCounts[t] || 0) > 0)
-      .map(t => {
-        const label = t === 'all' ? '전체' : TIER_META[t].label;
-        const color = t === 'all' ? '#2563eb' : TIER_META[t].color;
-        const rdy = tierReady[t] || 0;
+      .filter(k => k === 'all' || (tierCounts[k] || 0) > 0)
+      .map(k => {
+        const label = tierLabel(k);
+        const color = k === 'all' ? '#2563eb' : TIER_META[k].color;
+        const rdy = tierReady[k] || 0;
         const rdyBadge = rdy > 0 ? `<span class="rdy-dot">${rdy}</span>` : '';
-        return `<button class="tab-btn ${activeTier === t ? 'active' : ''}" data-tier="${t}" style="--tc:${color}">${label}${rdyBadge}</button>`;
+        return `<button class="tab-btn ${activeTier === k ? 'active' : ''}" data-tier="${k}" style="--tc:${color}">${label}${rdyBadge}</button>`;
       }).join('');
 
-    $attrPills.innerHTML = ATTR_FILTERS.map(f => {
+    $attrPills.innerHTML = ATTR_FILTER_IDS.map(f => {
       const on = activeAttrs.has(f.id) ? 'active' : '';
-      return `<button class="pill-btn ${f.cls || ''} ${on}" data-attr="${f.id}">${f.label}</button>`;
+      return `<button class="pill-btn ${f.cls || ''} ${on}" data-attr="${f.id}">${t.attrs[f.id]}</button>`;
     }).join('');
   }
 
@@ -1407,8 +1672,9 @@ button { cursor: pointer; background: none; border: none; }
   }
 
   function renderGrid(inv, bannedSet, evalMap) {
+    const t = L();
     if (!catalog || !catalog.ready) {
-      $unitGrid.innerHTML = `<div class="empty-state"><h3>ORDR 맵 데이터 대기 중</h3><p>${esc(liveState.mapStatus || 'Maps/Download 폴더의 ORDR*.w3x를 자동 스캔하고 있습니다.')}</p></div>`;
+      $unitGrid.innerHTML = `<div class="empty-state"><h3>${t.emptyMapTitle}</h3><p>${esc(t.emptyMapBody)}</p></div>`;
       $resultCount.textContent = '';
       $readySummary.textContent = '';
       return;
@@ -1457,13 +1723,13 @@ button { cursor: pointer; background: none; border: none; }
       return a.u.name.localeCompare(b.u.name, 'ko');
     });
 
-    $resultCount.textContent = `표시 ${rows.length} / 전체 ${targetIds.length}종`;
+    $resultCount.textContent = t.showing(rows.length, targetIds.length);
     $readySummary.textContent = totalDirect + totalChain > 0
-      ? `바로 조합 ${totalDirect} · 하위 조합가능 ${totalChain}`
+      ? t.readySum(totalDirect, totalChain)
       : '';
 
     if (rows.length === 0) {
-      $unitGrid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><h3>조건에 맞는 유닛이 없습니다</h3><p>필터나 검색어를 조정해 보세요.</p></div>`;
+      $unitGrid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><h3>${t.emptyFilterTitle}</h3><p>${t.emptyFilterBody}</p></div>`;
       return;
     }
 
@@ -1477,27 +1743,27 @@ button { cursor: pointer; background: none; border: none; }
       ].filter(Boolean).join(' ');
 
       const tags = [];
-      if (banned) tags.push('<span class="attr-mini ban">밴</span>');
-      if (MAC_DESYNC_WARN_IDS.has(u.id)) tags.push('<span class="attr-mini ban" title="멀티플레이 방에서 맥 유저 조합 시 방장 튕김이 보고된 유닛 (싱글 무관)">⚠맥멀티주의</span>');
-      if (u.dmgType === 'magic') tags.push('<span class="attr-mini mag">마딜</span>');
-      else if (u.dmgType === 'phys') tags.push('<span class="attr-mini phy">물딜</span>');
-      else if (u.dmgType === 'both') tags.push('<span class="attr-mini mag">하이브리드</span>');
-      if (u.armor > 0) tags.push(`<span class="attr-mini arm">방-${u.armor}</span>`);
-      if (u.slow > 0) tags.push(`<span class="attr-mini slw">이감${u.slow}%</span>`);
-      if (u.stun) tags.push('<span class="attr-mini stn">스턴</span>');
-      if (u.utility) tags.push('<span class="attr-mini utl">유틸</span>');
+      if (banned) tags.push(`<span class="attr-mini ban">${t.tagBan}</span>`);
+      if (MAC_DESYNC_WARN_IDS.has(u.id)) tags.push(`<span class="attr-mini ban">${t.tagDesync}</span>`);
+      if (u.dmgType === 'magic') tags.push(`<span class="attr-mini mag">${t.tagMag}</span>`);
+      else if (u.dmgType === 'phys') tags.push(`<span class="attr-mini phy">${t.tagPhy}</span>`);
+      else if (u.dmgType === 'both') tags.push(`<span class="attr-mini mag">${t.tagHyb}</span>`);
+      if (u.armor > 0) tags.push(`<span class="attr-mini arm">${t.tagArm(u.armor)}</span>`);
+      if (u.slow > 0) tags.push(`<span class="attr-mini slw">${t.tagSlw(u.slow)}</span>`);
+      if (u.stun) tags.push(`<span class="attr-mini stn">${t.tagStn}</span>`);
+      if (u.utility) tags.push(`<span class="attr-mini utl">${t.tagUtl}</span>`);
 
       const progLabel = !ev.hasUnitIngs
-        ? '특수/랜덤'
+        ? t.progSpecial
         : ev.directReady
-          ? '바로 조합!'
+          ? t.progDirect
           : ev.chainReady
-            ? '재료 100%'
+            ? t.progChain
             : `${ev.pct}%`;
 
       const primaryChat = (u.chat && u.chat.length > 0) ? u.chat[0] : '';
       const craftBtn = primaryChat
-        ? `<button class="craft-btn" data-craft="${esc(primaryChat)}" title="'${esc(primaryChat)}' 조합 입력">⚒</button>`
+        ? `<button class="craft-btn" data-craft="${esc(primaryChat)}" title="${esc(primaryChat)}">⚒</button>`
         : '';
 
       return `
@@ -1510,10 +1776,10 @@ button { cursor: pointer; background: none; border: none; }
             <div class="u-info">
               <div class="u-name-row">
                 <span class="u-name" title="${esc(u.fullName)}">${esc(u.name)}</span>
-                <button class="fav-btn ${favorites.has(u.id) ? 'on' : ''}" data-fav="${esc(u.id)}" title="즐겨찾기">★</button>
+                <button class="fav-btn ${favorites.has(u.id) ? 'on' : ''}" data-fav="${esc(u.id)}">★</button>
               </div>
               <div class="u-sub">
-                <span class="tier-tag">${tm.label}</span>
+                <span class="tier-tag">${tierLabel(u.tier)}</span>
                 ${tags.slice(0, 4).join('')}
               </div>
             </div>
@@ -1528,15 +1794,16 @@ button { cursor: pointer; background: none; border: none; }
   }
 
   function renderTreeNodes(nodes, ver) {
+    const t = L();
     return nodes.map(n => {
       const u = catalog.units[n.id];
       if (!u) return '';
       const tm = TIER_META[u.tier] || TIER_META.token;
       const stTxt = n.status === 'ok'
-        ? `보유 ✓ (${n.have}/${n.need})`
+        ? t.treeOk(n.have, n.need)
         : n.status === 'sub-ok'
-          ? `조합가능 ⚡`
-          : `${n.have}/${n.need} 부족`;
+          ? t.treeSub
+          : t.treeMiss(n.have, n.need);
       const childrenHtml = n.children && n.children.length > 0
         ? `<div class="tree-children">${renderTreeNodes(n.children, ver)}</div>`
         : '';
@@ -1544,7 +1811,7 @@ button { cursor: pointer; background: none; border: none; }
         <div>
           <div class="tree-node ${n.status}" data-jump="${esc(n.id)}">
             ${iconHtml(u, ver)}
-            <span class="tier-tag" style="--tc:${tm.color};font-size:9.5px;">${tm.label}</span>
+            <span class="tier-tag" style="--tc:${tm.color};font-size:9.5px;">${tierLabel(u.tier)}</span>
             <span class="tn-name">${esc(u.name)}</span>
             <span class="tn-st">${stTxt}</span>
           </div>
@@ -1558,6 +1825,7 @@ button { cursor: pointer; background: none; border: none; }
       $detailPane.classList.add('hidden');
       return;
     }
+    const t = L();
     $detailPane.classList.remove('hidden');
     const u = catalog.units[selectedUnitId];
     const tm = TIER_META[u.tier] || TIER_META.token;
@@ -1565,19 +1833,19 @@ button { cursor: pointer; background: none; border: none; }
     const owned = inv[u.id] || 0;
     const ev = evalMap.get(u.id);
 
-    $detailTitle.innerHTML = `<span class="tier-tag" style="--tc:${tm.color};margin-right:6px;">${tm.label}</span>${esc(u.name)}`;
+    $detailTitle.innerHTML = `<span class="tier-tag" style="--tc:${tm.color};margin-right:6px;">${tierLabel(u.tier)}</span>${esc(u.name)}`;
     $detailFav.classList.toggle('on', favorites.has(u.id));
 
     const dps = u.cd > 0 ? Math.round(u.dmg / u.cd).toLocaleString() : '-';
     const simHtml = !isLiveControlled() ? `
-      <div class="sim-ctrl" title="수동 시뮬레이션 보유 수량 조절">
+      <div class="sim-ctrl">
         <button data-sim-dec="${esc(u.id)}">−</button>
         <span>${owned}</span>
         <button data-sim-inc="${esc(u.id)}">+</button>
-      </div>` : `<span style="font-size:11.5px;color:#38bdf8;font-weight:700;">보유 ×${owned}</span>`;
+      </div>` : `<span style="font-size:11.5px;color:#38bdf8;font-weight:700;">${t.owned} ×${owned}</span>`;
 
     let html = `
-      ${MAC_DESYNC_WARN_IDS.has(u.id) ? `<div class="d-section" style="border-color:rgba(239,68,68,0.55);background:rgba(239,68,68,0.12);color:#fecaca;font-size:11.5px;"><b>⚠ 맥 멀티플레이 튕김(디싱크) 주의 유닛</b><br>멀티 방에서 맥 유저가 조합 시 방장이 튕기는 맵 버그가 보고된 유닛입니다. (싱글플레이에서는 정상 동작)</div>` : ''}
+      ${MAC_DESYNC_WARN_IDS.has(u.id) ? `<div class="d-section" style="border-color:rgba(239,68,68,0.55);background:rgba(239,68,68,0.12);color:#fecaca;font-size:11.5px;">${t.desyncBanner}</div>` : ''}
       <div class="d-section">
         <div style="display:flex;gap:10px;align-items:center;margin-bottom:8px;">
           <div class="u-ico" style="--tc:${tm.color};width:52px;height:52px;">${iconHtml(u, ver)}</div>
@@ -1588,17 +1856,17 @@ button { cursor: pointer; background: none; border: none; }
           ${simHtml}
         </div>
         <div class="d-stats-grid">
-          <div class="d-stat"><div class="l">공격력</div><div class="v">${u.dmg ? u.dmg.toLocaleString() : '-'}</div></div>
-          <div class="d-stat"><div class="l">공속</div><div class="v">${u.cd > 0 ? u.cd.toFixed(2) + 's' : '-'}</div></div>
-          <div class="d-stat"><div class="l">평타 DPS</div><div class="v">${dps}</div></div>
-          <div class="d-stat"><div class="l">사거리</div><div class="v">${u.range || '-'}</div></div>
+          <div class="d-stat"><div class="l">${t.atk}</div><div class="v">${u.dmg ? u.dmg.toLocaleString() : '-'}</div></div>
+          <div class="d-stat"><div class="l">${t.cd}</div><div class="v">${u.cd > 0 ? u.cd.toFixed(2) + 's' : '-'}</div></div>
+          <div class="d-stat"><div class="l">${t.dps}</div><div class="v">${dps}</div></div>
+          <div class="d-stat"><div class="l">${t.rng}</div><div class="v">${u.range || '-'}</div></div>
         </div>
       </div>`;
 
     if (u.chat && u.chat.length > 0) {
       html += `
         <div class="d-section">
-          <div class="d-sec-title"><span>⚒ 채팅 조합 명령어 (클릭 시 복사/자동입력)</span></div>
+          <div class="d-sec-title"><span>${t.chatTitle}</span></div>
           <div class="chat-bar">
             ${u.chat.map(c => `<button class="chat-cmd-btn" data-craft="${esc(c)}">⚒ ${esc(c)}</button>`).join('')}
           </div>
@@ -1608,10 +1876,11 @@ button { cursor: pointer; background: none; border: none; }
     if (ev) {
       const r = ev.recipe;
       const condChips = [];
-      if (r.wood > 0) condChips.push(`<span class="cond-chip">🪵 목재 ${r.wood}</span>`);
-      if (r.gold > 0) condChips.push(`<span class="cond-chip">🪙 골드 ${r.gold.toLocaleString()}</span>`);
+      if (r.wood > 0) condChips.push(`<span class="cond-chip">${t.wood} ${r.wood}</span>`);
+      if (r.gold > 0) condChips.push(`<span class="cond-chip">${t.gold} ${r.gold.toLocaleString()}</span>`);
       for (const c of (r.conditions || [])) {
-        condChips.push(`<span class="cond-chip">⚠ ${esc(c.label)}</span>`);
+        const cLabel = (t.conds && t.conds[c.tag]) ? t.conds[c.tag] : c.label;
+        condChips.push(`<span class="cond-chip">⚠ ${esc(cLabel)}</span>`);
       }
 
       const missEntries = Object.entries(ev.missingLeaves);
@@ -1621,19 +1890,19 @@ button { cursor: pointer; background: none; border: none; }
             if (!mu) return '';
             return `<div class="miss-chip" data-jump="${esc(mid)}">${iconHtml(mu, ver)}<span>${esc(mu.name)}</span><span class="mq">×${qty}</span></div>`;
           }).join('')}</div>`
-        : `<div style="color:#4ade80;font-weight:700;font-size:12px;">✓ 모든 재료 보유 완료! (${ev.directReady ? '바로 조합 가능' : '하위 유닛 먼저 조합'})</div>`;
+        : `<div style="color:#4ade80;font-weight:700;font-size:12px;">${ev.directReady ? t.allReadyDirect : t.allReadySub}</div>`;
 
       html += `
         <div class="d-section">
           <div class="d-sec-title">
-            <span>부족한 기본 재료 요약</span>
+            <span>${t.missTitle}</span>
             <span style="color:${ev.pct === 100 ? '#4ade80' : '#38bdf8'}">${ev.pct}%</span>
           </div>
           ${condChips.length ? `<div class="cond-row">${condChips.join('')}</div>` : ''}
           ${missHtml}
         </div>
         <div class="d-section">
-          <div class="d-sec-title"><span>조합 재료 트리 (클릭해 이동)</span></div>
+          <div class="d-sec-title"><span>${t.treeTitle}</span></div>
           ${renderTreeNodes(ev.children, ver)}
         </div>`;
     }
@@ -1643,11 +1912,11 @@ button { cursor: pointer; background: none; border: none; }
       ups.sort((a, b) => (TIER_META[b.tier] || TIER_META.token).rank - (TIER_META[a.tier] || TIER_META.token).rank);
       html += `
         <div class="d-section">
-          <div class="d-sec-title"><span>상위 조합 (${ups.length}종)</span></div>
+          <div class="d-sec-title"><span>${t.upTitle(ups.length)}</span></div>
           <div class="up-list">
             ${ups.map(up => {
               const utm = TIER_META[up.tier] || TIER_META.token;
-              return `<div class="up-chip" data-jump="${esc(up.id)}" style="border-color:${utm.color}66">${iconHtml(up, ver)}<span>${esc(up.name)}</span><span class="tier-tag" style="--tc:${utm.color};font-size:9.5px;">${utm.label}</span></div>`;
+              return `<div class="up-chip" data-jump="${esc(up.id)}" style="border-color:${utm.color}66">${iconHtml(up, ver)}<span>${esc(up.name)}</span><span class="tier-tag" style="--tc:${utm.color};font-size:9.5px;">${tierLabel(up.tier)}</span></div>`;
             }).join('')}
           </div>
         </div>`;
@@ -1656,7 +1925,7 @@ button { cursor: pointer; background: none; border: none; }
     if (u.skills && u.skills.length > 0) {
       html += `
         <div class="d-section">
-          <div class="d-sec-title"><span>보유 스킬 (${u.skills.length})</span></div>
+          <div class="d-sec-title"><span>${t.skTitle(u.skills.length)}</span></div>
           ${u.skills.map(sk => `
             <div class="sk-item">
               <div class="sk-name">${esc(sk.name)}</div>
@@ -1672,6 +1941,7 @@ button { cursor: pointer; background: none; border: none; }
     const inv = getActiveInventory();
     const bannedSet = getBannedSet();
     const sig = JSON.stringify([
+      activeLang(), langPref,
       catalog ? catalog.version : '',
       liveState.inGame, liveState.attached, liveState.ownedTotal,
       liveState.guardEnabled, liveState.guardActive, liveState.wc3MemMb, liveState.wc3HdWarning,
@@ -1697,6 +1967,12 @@ button { cursor: pointer; background: none; border: none; }
   }
 
   // Event wiring
+  $langSel.addEventListener('change', () => {
+    langPref = $langSel.value;
+    try { localStorage.setItem('ordr_helper_lang', langPref); } catch (_) {}
+    renderAll(true);
+  });
+
   $modeBtn.addEventListener('click', () => {
     simMode = !simMode;
     if (simMode && Object.keys(manualUnits).length === 0) {
@@ -1714,12 +1990,12 @@ button { cursor: pointer; background: none; border: none; }
   $resetBtn.addEventListener('click', () => {
     manualUnits = {};
     renderAll(true);
-    showToast('수동 입력을 초기화했습니다');
+    showToast(L().toastReset);
   });
 
   $toggleHandBtn.addEventListener('click', () => {
     $handDock.classList.toggle('collapsed');
-    $toggleHandBtn.textContent = $handDock.classList.contains('collapsed') ? '펼치기' : '접기';
+    $toggleHandBtn.textContent = $handDock.classList.contains('collapsed') ? L().expand : L().collapse;
   });
 
   function adjustManual(uid, delta) {
@@ -1861,7 +2137,7 @@ button { cursor: pointer; background: none; border: none; }
         indexCatalog(data);
         renderAll(true);
         if (changed) {
-          showToast(`새 맵 자동 적용됨: ${data.mapLabel}`);
+          showToast(L().toastNewMap(data.mapLabel));
         }
       }
     } catch (_) {}

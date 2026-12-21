@@ -7,8 +7,8 @@
 
 # ordr_helper_mac — ORDR Mix Helper for Mac
 
-> ⬇️ **[Download ordr_helper_mac v0.5.0 for Mac (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.0/ordr_helper_mac.zip)** · [View Release Notes (v0.5.0)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.0)  
-> macOS 14+ · Apple Silicon (M1–M4) & Intel
+> ⬇️ **[Download ordr_helper_mac v0.5.1 for Mac (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.1/ordr_helper_mac.zip)** · [View Release Notes (v0.5.1)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.1)  
+> macOS 14+ · Apple Silicon (M1–M4) & Intel · Auto-switches Korean / English / Japanese / Chinese
 
 An ultra-lightweight, Mac-native **One Piece Random Defense (ORDR)** mix helper for Warcraft III.
 
@@ -65,16 +65,17 @@ Launch the app for a clean status window, or close it to keep running quietly in
 - **Live Warcraft III Memory Watchdog:** Monitors Warcraft III's memory usage during back-to-back games and warns you in advance when usage reaches fatal-risk levels (4–5 GB+) so you can restart before crashing.
 - **Risk Setting & Mac Desync Alerts:** Alerts you if full Reforged HD graphics (a common fatal cause) is enabled, and flags units known to cause Mac multiplayer desyncs (Legend Nami, Gaimon).
 
-### 6. 🏆 Automatic Clear History & Stats
+### 6. 🏆 Automatic Clear History & Stats · 🌐 4-Language Auto UI
 - Automatically saves your clear time, final unit lineup, and save code whenever you win a match (manual save button also included).
 - View total clears, fastest/average clear times, filter by date or unit, copy save codes in 1 click, and export to CSV.
 - Optional **Launch at Login** toggle keeps the helper ready quietly in your menu bar whenever your Mac starts.
+- **🌐 Auto 4-Language UI:** Menus, status window, history viewer, and the mix helper automatically follow your Mac's system language (**Korean / English / Japanese / Simplified Chinese**), with a manual language switcher available anytime.
 
 ---
 
 ## Installation & Getting Started
 
-1. Click **[Download ordr_helper_mac.zip (v0.5.0)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.0/ordr_helper_mac.zip)** and unzip the file.
+1. Click **[Download ordr_helper_mac.zip (v0.5.1)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.1/ordr_helper_mac.zip)** and unzip the file.
 2. Move **`ordr_helper_mac.app`** into your **Applications** folder and open it.
    - On first launch, if macOS shows an "unidentified developer" warning, go to `System Settings → Privacy & Security → Open Anyway`, or run `xattr -cr ordr_helper_mac.app` in Terminal.
 3. Launch Warcraft III and start an ORDR match — it connects automatically. Press **`⌥⌘O`** in-game for the floating overlay, or click **Open in Browser** to view it full-size on a second monitor.

@@ -7,8 +7,8 @@
 
 # ordr_helper_mac — Mac専用 ORDR 組み合わせヘルパー
 
-> ⬇️ **[ordr_helper_mac v0.5.0 Mac版を今すぐダウンロード (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.0/ordr_helper_mac.zip)** · [リリースノート (v0.5.0)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.0)  
-> macOS 14 以降 · Apple Silicon (M1〜M4) & Intel Mac 両対応
+> ⬇️ **[ordr_helper_mac v0.5.1 Mac版を今すぐダウンロード (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.1/ordr_helper_mac.zip)** · [リリースノート (v0.5.1)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.1)  
+> macOS 14 以降 · Apple Silicon (M1〜M4) & Intel Mac 両対応 · 日本語 / 韓国語 / 英語 / 中国語 自動切替
 
 Mac で **Warcraft III「One Piece Random Defense (ORDR / ワンランディ)」**をプレイする際の、超軽量 **Mac 専用リアルタイム組み合わせヘルパー**です。
 
@@ -65,16 +65,17 @@ Mac で **Warcraft III「One Piece Random Defense (ORDR / ワンランディ)」
 - **メモリ監視 & フェイタル事前警告:** 連戦による Warcraft III のメモリ増加をリアルタイム監視し、クラッシュしやすい水準（4〜5 GB 以上）に達する前に警告を表示して再起動のタイミングをお知らせします。
 - **高負荷設定 & Mac マルチ注意ユニット表示:** フェイタルが起きやすいリフォージド HD 設定時にクラシックモードを案内し、Mac マルチプレイでクラッシュが報告されているユニット（ナミ伝説・ガイモン）に注意バッジを表示します。
 
-### 6. 🏆 クリア履歴の自動保存 & 統計
+### 6. 🏆 クリア履歴の自動保存 & 統計 · 🌐 4言語自動切替
 - ゲームクリア時にプレイ時間・最終編成・セーブコードを**自動で記録**します（手動保存にも対応）。
 - **履歴・統計ウィンドウ**で通算クリア数、最短・平均タイム、日付・ユニット検索、セーブコードのワンクリックコピー、CSV 書き出しができます。
 - **Mac ログイン時に自動起動**をオンにしておけば、起動時からメニューバーで待機します。
+- **🌐 4言語自動切替:** Mac の言語設定に合わせてメニュー・ステータスウィンドウ・組み合わせヘルパーが**日本語・韓国語・英語・中国語**へ自動で切り替わります。メニューバーや画面上部から手動で変更することもできます。
 
 ---
 
 ## インストールと使い方
 
-1. **[ordr_helper_mac.zip (v0.5.0) をダウンロード](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.0/ordr_helper_mac.zip)**して解凍します。
+1. **[ordr_helper_mac.zip (v0.5.1) をダウンロード](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.1/ordr_helper_mac.zip)**して解凍します。
 2. **`ordr_helper_mac.app`** を **アプリケーション（`Applications`）** フォルダへ移動して起動します。
    - 初回起動時に「開発元を確認できない」警告が出た場合は、`システム設定 → プライバシーとセキュリティ → このまま開く` を押すか、ターミナルで `xattr -cr ordr_helper_mac.app` を実行してください。
 3. Warcraft III で ORDR を始めると自動で連携されます。プレイ中に **`⌥⌘O`** でオーバーレイを開くか、**ブラウザで開く**ボタンからサブモニターで大きく表示することもできます。

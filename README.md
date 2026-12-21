@@ -7,8 +7,8 @@
 
 # ordr_helper_mac — 맥 전용 원랜디 조합도우미
 
-> ⬇️ **[ordr_helper_mac v0.5.0 맥 앱 바로 다운로드 (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.0/ordr_helper_mac.zip)** · [릴리스 노트 보기 (v0.5.0)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.0)  
-> macOS 14 이상 · 애플 실리콘(M1~M4) & 인텔 맥 모두 지원
+> ⬇️ **[ordr_helper_mac v0.5.1 맥 앱 바로 다운로드 (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.1/ordr_helper_mac.zip)** · [릴리스 노트 보기 (v0.5.1)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.1)  
+> macOS 14 이상 · 애플 실리콘(M1~M4) & 인텔 맥 모두 지원 · 한국어 / English / 日本語 / 简体中文 자동 전환
 
 맥에서 **워크래프트 3 원피스 랜덤 디펜스(원랜디)**를 플레이할 때 사용하는 **초경량 맥 전용 실시간 조합도우미**입니다.
 
@@ -65,16 +65,17 @@
 - **워크 3 메모리 감시 & 페이탈 사전 경고:** 연판으로 워크래프트 3 메모리 사용량이 위험 수준(4~5 GB 이상)까지 올라가면 페이탈이 터지기 전에 상단 상태바와 도우미 화면에서 미리 알려줍니다.
 - **위험 설정 & 맥 멀티 주의 유닛 안내:** 페이탈이 잦은 리포지드 HD 그래픽 설정 시 클래식 모드를 안내해 주며, 맥 멀티플레이에서 튕김이 보고된 유닛(나미 전설, 가이몬)에는 주의 표시를 띄워줍니다.
 
-### 6. 🏆 클리어 기록 자동 저장 & 통계
+### 6. 🏆 클리어 기록 자동 저장 & 통계 · 🌐 4개 국어 자동 전환
 - 게임을 클리어하면 플레이 시간, 최종 보유 유닛, 세이브 코드를 **자동으로 기록**합니다. (원할 때 수동 저장도 가능)
 - **`기록 · 통계 보기`** 창에서 총 클리어 횟수, 최단·평균 클리어 타임을 보고, 날짜·유닛별 검색, 세이브 코드 1클릭 복사, 표(CSV) 내보내기를 할 수 있습니다.
 - **`Mac 로그인 시 자동 실행`**을 켜두면 맥을 켤 때마다 메뉴바에서 조용히 자동 실행됩니다.
+- **🌐 4개 국어 자동 전환:** 맥 언어 설정에 맞춰 앱 메뉴·상태 창·조합도우미 화면이 **한국어 · 영어 · 일본어 · 중국어**로 자동 전환되며, 메뉴바나 조합도우미 상단에서 언제든 원하는 언어로 직접 바꿀 수도 있습니다.
 
 ---
 
 ## 설치 및 시작 방법
 
-1. **[ordr_helper_mac.zip (v0.5.0) 다운로드](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.0/ordr_helper_mac.zip)**를 눌러 파일을 내려받고 압축을 풉니다.
+1. **[ordr_helper_mac.zip (v0.5.1) 다운로드](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.1/ordr_helper_mac.zip)**를 눌러 파일을 내려받고 압축을 풉니다.
 2. **`ordr_helper_mac.app`**을 맥의 **응용 프로그램(`Applications`)** 폴더로 옮긴 뒤 실행합니다.
    - 처음 실행 시 "확인되지 않은 개발자" 경고가 뜨면 `시스템 설정 → 개인정보 보호 및 보안 → 확인 없이 열기`를 누르거나, 터미널에서 `xattr -cr ordr_helper_mac.app`을 실행해 주세요.
 3. 워크래프트 3를 켜고 원랜디 게임을 시작하면 자동으로 연결됩니다. 게임 중 **`⌥⌘O`**를 눌러 오버레이를 띄우거나, 상태 창에서 **`브라우저로 열기`**를 눌러 듀얼 모니터에서도 편하게 볼 수 있습니다.
