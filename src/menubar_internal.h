@@ -24,13 +24,19 @@ typedef void (*StrCallback)(const char *);
 extern VoidCallback g_on_rescan;
 extern VoidCallback g_on_quit;
 extern BoolCallback g_on_autochat_changed;
+extern BoolCallback g_on_guard_changed;
 extern VoidCallback g_on_manual_clear;
 extern StrCallback g_on_quick_chat;
 extern VoidCallback g_on_open_rules;
 
+// Anti-disconnect session guard (menubar_guard.m)
+void menubar_set_session_guard(int32_t active);
+
 // Shared constants (defined in menubar.m)
+extern NSString *const kLocalHelperURL;
 extern NSString *const kTmoHelperURL;
 extern NSString *const kAutoChatPrefKey;
+extern NSString *const kGuardPrefKey;
 extern NSString *const kOverlayAlphaPrefKey;
 extern NSString *const kOverlayFramePrefKey;
 extern NSString *const kQuickCmdsPrefKey;
@@ -64,6 +70,7 @@ BOOL set_login_item_enabled(BOOL enabled, BOOL interactive);
 @property (strong) NSMenuItem *serverLine;
 @property (strong) NSMenuItem *offsetLine;
 @property (strong) NSMenuItem *autoChatItem;
+@property (strong) NSMenuItem *guardItem;
 @property (strong) NSMenuItem *loginItem;
 
 // Mini GUI window & controls
@@ -82,6 +89,7 @@ BOOL set_login_item_enabled(BOOL enabled, BOOL interactive);
 @property (strong) NSButton *winAutoChatCheck;
 @property (strong) NSTextField *winAutoChatSubLabel;
 @property (strong) NSTextField *winPostchatLabel;
+@property (strong) NSButton *winGuardCheck;
 @property (strong) NSButton *winLoginCheck;
 @property (strong) NSTextField *winClearsLabel;
 
@@ -131,16 +139,22 @@ BOOL set_login_item_enabled(BOOL enabled, BOOL interactive);
 - (void)editQuickCommands:(id)sender;
 - (void)showWindow:(id)sender;
 - (void)applyAutoChatState:(BOOL)enabled notifyRust:(BOOL)notify;
+- (void)applyGuardState:(BOOL)enabled notifyRust:(BOOL)notify;
 - (void)applyLoginItemState:(BOOL)enabled;
 - (void)setAutoChatEnabled:(BOOL)next;
 - (void)toggleAutoChat:(id)sender;
 - (void)toggleAutoChatFromWindow:(id)sender;
+- (void)setGuardEnabledUI:(BOOL)next;
+- (void)toggleGuard:(id)sender;
+- (void)toggleGuardFromWindow:(id)sender;
 - (void)setLoginItemEnabledUI:(BOOL)next;
 - (void)toggleLoginItem:(id)sender;
 - (void)toggleLoginItemFromWindow:(id)sender;
 - (void)setPostchatText:(NSString *)text;
 - (void)openAccessibilitySettings:(id)sender;
+- (void)openLocalHelper:(id)sender;
 - (void)openTmoHelper:(id)sender;
+- (void)openMapCacheFolder:(id)sender;
 - (void)triggerOpenRules:(id)sender;
 - (void)triggerManualClear:(id)sender;
 - (void)openMapsFolder:(id)sender;

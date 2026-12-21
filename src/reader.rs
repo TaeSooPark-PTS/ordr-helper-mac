@@ -12,6 +12,7 @@ extern "C" {
     pub fn wc3_attach(pid: i32, out_task: *mut u32, out_base: *mut u64) -> i32;
     pub fn wc3_detach(task: u32);
     pub fn wc3_read_bytes(task: u32, addr: u64, buf: *mut u8, len: usize) -> i32;
+    pub fn wc3_process_memory_mb(pid: i32) -> u32;
 }
 
 #[derive(Debug, Clone)]
@@ -41,6 +42,10 @@ pub struct Snapshot {
     pub status_short: String,
     pub status_detail: String,
     pub offset_summary: String,
+    pub wc3_mem_mb: u32,
+    pub wc3_hd_warning: bool,
+    pub guard_enabled: bool,
+    pub guard_active: bool,
 }
 
 impl Default for Snapshot {
@@ -68,6 +73,10 @@ impl Default for Snapshot {
             status_short: "대기".into(),
             status_detail: "Warcraft III 대기 중 (실행 시 자동 연동)".into(),
             offset_summary: "미스캔 (WC3 실행 시 자동 동적 스캔)".into(),
+            wc3_mem_mb: 0,
+            wc3_hd_warning: false,
+            guard_enabled: true,
+            guard_active: false,
         }
     }
 }
@@ -147,6 +156,9 @@ pub struct WC3Reader {
     /// Whether WC3 was seen outside a match since attaching (see `Snapshot::session_from_start`).
     saw_pre_game: bool,
     session_from_start: bool,
+    mem_poll_ticks: u32,
+    cached_wc3_mem_mb: u32,
+    cached_hd_warning: bool,
 }
 
 fn file_stamp(path: &str) -> Option<(u64, u128)> {
@@ -185,6 +197,9 @@ impl WC3Reader {
             failed_scan: None,
             saw_pre_game: false,
             session_from_start: false,
+            mem_poll_ticks: 6,
+            cached_wc3_mem_mb: 0,
+            cached_hd_warning: false,
         }
     }
 
@@ -506,6 +521,15 @@ impl WC3Reader {
             self.pid = pid;
             self.base_addr = base;
             self.fingerprint_ok = self.verify_runtime_fingerprints(&offsets);
+            self.mem_poll_ticks = 6;
+            self.cached_hd_warning = check_wc3_reforged_hd_mode();
+        }
+
+        // Refresh read-only WC3 physical memory footprint every ~2 seconds for anti-fatal warning.
+        self.mem_poll_ticks = self.mem_poll_ticks.saturating_add(1);
+        if self.mem_poll_ticks >= 6 {
+            self.mem_poll_ticks = 0;
+            self.cached_wc3_mem_mb = unsafe { wc3_process_memory_mb(self.pid) };
         }
 
         if !self.fingerprint_ok {
@@ -546,6 +570,8 @@ impl WC3Reader {
                 status_short: "로비".into(),
                 status_detail: format!("WC3 연결됨 (PID {}) · 로비/대기실", self.pid),
                 offset_summary: offsets.summary(),
+                wc3_mem_mb: self.cached_wc3_mem_mb,
+                wc3_hd_warning: self.cached_hd_warning,
                 ..Snapshot::default()
             };
         }
@@ -885,8 +911,32 @@ impl WC3Reader {
                 scanned_units
             ),
             offset_summary: offsets.summary(),
+            wc3_mem_mb: self.cached_wc3_mem_mb,
+            wc3_hd_warning: self.cached_hd_warning,
+            guard_enabled: true,
+            guard_active: false,
         }
     }
+}
+
+/// Checks `War3Preferences.txt` (read-only) to see if full Reforged HD mode (`hd=1`) is active,
+/// which is the primary cause of high RAM usage and Fatal Errors in long ORDR matches.
+fn check_wc3_reforged_hd_mode() -> bool {
+    let Ok(home) = std::env::var("HOME") else {
+        return false;
+    };
+    let path = std::path::PathBuf::from(home)
+        .join("Library/Application Support/Blizzard/Warcraft III/War3Preferences.txt");
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if let Some(val) = trimmed.strip_prefix("hd=") {
+            return val.trim() == "1";
+        }
+    }
+    false
 }
 
 #[inline]

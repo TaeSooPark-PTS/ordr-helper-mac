@@ -6,9 +6,13 @@ use std::thread;
 use std::time::Duration;
 
 use crate::json::escape_json;
+use crate::map_extract::{is_safe_fourcc, MapCatalog};
 use crate::reader::Snapshot;
 
 pub const DEFAULT_PORT: u16 = 25625;
+
+/// Embedded self-contained local ORDR mix helper UI (0 external network dependencies).
+const HELPER_UI_HTML: &str = include_str!("helper_ui.html");
 
 /// Upper bound on concurrently handled connections; extra connections are closed immediately.
 const MAX_CONNECTIONS: usize = 32;
@@ -35,6 +39,7 @@ impl LocalServer {
     pub fn start(
         port: u16,
         shared: Arc<RwLock<Snapshot>>,
+        catalog: Arc<RwLock<MapCatalog>>,
         on_postchat: PostChatHandler,
     ) -> Result<Self, String> {
         let listener = TcpListener::bind(("127.0.0.1", port))
@@ -70,11 +75,12 @@ impl LocalServer {
                     }
                     let guard = ActiveGuard(Arc::clone(&active));
                     let snap_ref = Arc::clone(&shared);
+                    let cat_ref = Arc::clone(&catalog);
                     let chat_ref = Arc::clone(&on_postchat);
                     // If spawning fails the closure (and `guard`) is dropped, releasing the slot.
                     let _ = thread::Builder::new().name("tmo-http-conn".into()).spawn(move || {
                         let _guard = guard;
-                        handle_client(stream, &snap_ref, &chat_ref);
+                        handle_client(stream, bound_port, &snap_ref, &cat_ref, &chat_ref);
                     });
                 }
             })
@@ -162,11 +168,29 @@ pub fn is_allowed_host(raw: &str) -> bool {
     name == "127.0.0.1" || name == "localhost"
 }
 
-fn allowed_origin(origin: &str) -> Option<&'static str> {
-    ALLOWED_ORIGINS.iter().copied().find(|o| *o == origin)
+fn is_local_ui_origin(origin: &str, bound_port: u16) -> bool {
+    let o = origin.trim();
+    o == format!("http://127.0.0.1:{}", bound_port)
+        || o == format!("http://localhost:{}", bound_port)
 }
 
-fn handle_client(mut stream: TcpStream, shared: &Arc<RwLock<Snapshot>>, on_postchat: &PostChatHandler) {
+fn resolve_allowed_origin(origin: &str, bound_port: u16) -> Option<String> {
+    if let Some(o) = ALLOWED_ORIGINS.iter().copied().find(|o| *o == origin) {
+        return Some(o.to_string());
+    }
+    if is_local_ui_origin(origin, bound_port) {
+        return Some(origin.to_string());
+    }
+    None
+}
+
+fn handle_client(
+    mut stream: TcpStream,
+    bound_port: u16,
+    shared: &Arc<RwLock<Snapshot>>,
+    catalog: &Arc<RwLock<MapCatalog>>,
+    on_postchat: &PostChatHandler,
+) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
@@ -184,6 +208,7 @@ fn handle_client(mut stream: TcpStream, shared: &Arc<RwLock<Snapshot>>, on_postc
 
     let mut host = None;
     let mut origin = None;
+    let mut has_local_hdr = false;
     for line in lines {
         if line.is_empty() {
             break;
@@ -195,6 +220,8 @@ fn handle_client(mut stream: TcpStream, shared: &Arc<RwLock<Snapshot>>, on_postc
                 host = Some(val.to_string());
             } else if kl == "origin" {
                 origin = Some(val.to_string());
+            } else if kl == "x-ordr-local" && val == "1" {
+                has_local_hdr = true;
             }
         }
     }
@@ -206,82 +233,131 @@ fn handle_client(mut stream: TcpStream, shared: &Arc<RwLock<Snapshot>>, on_postc
             return;
         }
     }
-    // Origin guard: browsers always send Origin on the cross-origin fetches TMO.GG makes.
-    // A missing Origin is only tolerated for read-only endpoints (local tools / curl).
+    // Origin guard: reject untrusted cross-origin callers.
     let reply_origin = match origin.as_deref() {
-        Some(o) => match allowed_origin(o) {
+        Some(o) => match resolve_allowed_origin(o, bound_port) {
             Some(allowed) => allowed,
             None => {
                 write_response(&mut stream, "403 Forbidden", ALLOWED_ORIGINS[0], r#"{"error":"Origin not allowed"}"#);
                 return;
             }
         },
-        None => ALLOWED_ORIGINS[0],
+        None => ALLOWED_ORIGINS[0].to_string(),
     };
 
     if method == "OPTIONS" {
-        write_response(&mut stream, "204 No Content", reply_origin, "");
+        write_response(&mut stream, "204 No Content", &reply_origin, "");
         return;
     }
 
+    // Local helper UI: POST /api/postchat/:cmd (requires trusted local origin or X-ORDR-Local header)
+    if method == "POST" {
+        if let Some(raw_cmd) = path.strip_prefix("/api/postchat/") {
+            let origin_ok = origin
+                .as_deref()
+                .map(|o| is_local_ui_origin(o, bound_port))
+                .unwrap_or(false);
+            if !origin_ok || !has_local_hdr {
+                write_response(
+                    &mut stream,
+                    "403 Forbidden",
+                    &reply_origin,
+                    r#"{"error":"Local UI origin required"}"#,
+                );
+                let _ = stream.shutdown(Shutdown::Both);
+                return;
+            }
+            handle_postchat(&mut stream, &reply_origin, raw_cmd, shared, on_postchat);
+            let _ = stream.shutdown(Shutdown::Both);
+            return;
+        }
+    }
+
+    // Legacy / TMO.GG compatible GET /warcraft3/postchat/:cmd
     if method == "GET" {
         if let Some(raw_cmd) = path
             .strip_prefix("/warcraft3/postchat/")
             .or_else(|| path.strip_prefix("/postchat/"))
         {
             // postchat has side effects (clipboard + optional keystrokes into WC3). It must come
-            // from the TMO.GG page itself: a no-Origin GET is what an <img>/<script> tag on any
+            // from a trusted page itself: a no-Origin GET is what an <img>/<script> tag on any
             // other website would produce.
             if origin.is_none() {
                 write_response(
                     &mut stream,
                     "403 Forbidden",
-                    reply_origin,
+                    &reply_origin,
                     r#"{"error":"Origin required"}"#,
                 );
+                let _ = stream.shutdown(Shutdown::Both);
                 return;
             }
-            match sanitize_postchat_command(raw_cmd) {
-                Some(cmd) => {
-                    let snap = shared.read().map(|g| g.clone()).unwrap_or_default();
-                    let outcome = on_postchat(&snap, &cmd);
-                    let mode = match outcome {
-                        PostChatOutcome::AutoTyped => "typed",
-                        PostChatOutcome::CopiedOnly => "copied",
-                    };
-                    let body = format!(
-                        r#"{{"ok":true,"mode":"{}","command":"{}"}}"#,
-                        mode,
-                        escape_json(&cmd)
-                    );
-                    write_response(&mut stream, "200 OK", reply_origin, &body);
-                }
-                None => {
-                    write_response(
-                        &mut stream,
-                        "400 Bad Request",
-                        reply_origin,
-                        r#"{"error":"Invalid chat message"}"#,
-                    );
+            handle_postchat(&mut stream, &reply_origin, raw_cmd, shared, on_postchat);
+            let _ = stream.shutdown(Shutdown::Both);
+            return;
+        }
+
+        // Local icon files: GET /api/icons/<4CC>.png
+        if let Some(rest) = path.strip_prefix("/api/icons/") {
+            if let Some(unit_id) = rest.strip_suffix(".png") {
+                if is_safe_fourcc(unit_id) {
+                    let icon_path = catalog
+                        .read()
+                        .ok()
+                        .filter(|c| c.ready)
+                        .map(|c| c.cache_dir.join("icons").join(format!("{}.png", unit_id)));
+                    if let Some(p) = icon_path {
+                        if let Ok(bytes) = std::fs::read(&p) {
+                            write_binary_response(
+                                &mut stream,
+                                "200 OK",
+                                "image/png",
+                                "public, max-age=86400",
+                                &bytes,
+                            );
+                            let _ = stream.shutdown(Shutdown::Both);
+                            return;
+                        }
+                    }
                 }
             }
+            write_response(&mut stream, "404 Not Found", &reply_origin, r#"{"error":"Icon not found"}"#);
             let _ = stream.shutdown(Shutdown::Both);
             return;
         }
     }
 
     match (method, path) {
+        ("GET", "/") | ("GET", "/helper") => {
+            write_html_response(&mut stream, HELPER_UI_HTML);
+        }
+        ("GET", "/api/catalog") => {
+            let body = catalog
+                .read()
+                .map(|c| c.catalog_json.clone())
+                .unwrap_or_else(|_| r#"{"ready":false,"units":{},"recipes":[]}"#.to_string());
+            write_response(&mut stream, "200 OK", &reply_origin, &body);
+        }
+        ("GET", "/api/live") => {
+            let snap = shared.read().map(|g| g.clone()).unwrap_or_default();
+            let (map_label, map_ver, map_status) = catalog
+                .read()
+                .map(|c| (c.map_label.clone(), c.catalog_version.clone(), c.status_line.clone()))
+                .unwrap_or_default();
+            let body = format_live_json(&snap, &map_label, &map_ver, &map_status);
+            write_response(&mut stream, "200 OK", &reply_origin, &body);
+        }
         ("GET", "/status") => {
             let body = format!(
                 r#"{{"client":"native","version":"{}","isSignin":false,"modules":[{{"id":"warcraft3","version":"1.1.0.0"}}]}}"#,
                 env!("CARGO_PKG_VERSION")
             );
-            write_response(&mut stream, "200 OK", reply_origin, &body);
+            write_response(&mut stream, "200 OK", &reply_origin, &body);
         }
         ("GET", "/warcraft3/datas") | ("GET", "/datas") => {
             let snap = shared.read().map(|g| g.clone()).unwrap_or_default();
             let body = format_datas_json(&snap);
-            write_response(&mut stream, "200 OK", reply_origin, &body);
+            write_response(&mut stream, "200 OK", &reply_origin, &body);
         }
         ("GET", "/warcraft3/info") | ("GET", "/info") => {
             let snap = shared.read().map(|g| g.clone()).unwrap_or_default();
@@ -292,16 +368,49 @@ fn handle_client(mut stream: TcpStream, shared: &Arc<RwLock<Snapshot>>, on_postc
                 snap.local_player_id,
                 escape_json(&snap.offset_summary)
             );
-            write_response(&mut stream, "200 OK", reply_origin, &body);
+            write_response(&mut stream, "200 OK", &reply_origin, &body);
         }
         ("POST", "/warcraft3/build-helper/overlay") => {
-            write_response(&mut stream, "200 OK", reply_origin, r#"{"ok":true}"#);
+            write_response(&mut stream, "200 OK", &reply_origin, r#"{"ok":true}"#);
         }
         _ => {
-            write_response(&mut stream, "404 Not Found", reply_origin, r#"{"error":"Not found"}"#);
+            write_response(&mut stream, "404 Not Found", &reply_origin, r#"{"error":"Not found"}"#);
         }
     }
     let _ = stream.shutdown(Shutdown::Both);
+}
+
+fn handle_postchat(
+    stream: &mut TcpStream,
+    reply_origin: &str,
+    raw_cmd: &str,
+    shared: &Arc<RwLock<Snapshot>>,
+    on_postchat: &PostChatHandler,
+) {
+    match sanitize_postchat_command(raw_cmd) {
+        Some(cmd) => {
+            let snap = shared.read().map(|g| g.clone()).unwrap_or_default();
+            let outcome = on_postchat(&snap, &cmd);
+            let mode = match outcome {
+                PostChatOutcome::AutoTyped => "typed",
+                PostChatOutcome::CopiedOnly => "copied",
+            };
+            let body = format!(
+                r#"{{"ok":true,"mode":"{}","command":"{}"}}"#,
+                mode,
+                escape_json(&cmd)
+            );
+            write_response(stream, "200 OK", reply_origin, &body);
+        }
+        None => {
+            write_response(
+                stream,
+                "400 Bad Request",
+                reply_origin,
+                r#"{"error":"Invalid chat message"}"#,
+            );
+        }
+    }
 }
 
 /// Percent-decode and strictly validate a `/warcraft3/postchat/:cmd` segment.
@@ -378,6 +487,109 @@ pub fn format_datas_json(snap: &Snapshot) -> String {
     out
 }
 
+fn format_live_json(snap: &Snapshot, map_label: &str, map_version: &str, map_status: &str) -> String {
+    let mut out = String::with_capacity(384);
+    out.push_str(r#"{"attached":"#);
+    out.push_str(if snap.attached { "true" } else { "false" });
+    out.push_str(r#","inGame":"#);
+    out.push_str(if snap.in_game { "true" } else { "false" });
+    out.push_str(r#","guardEnabled":"#);
+    out.push_str(if snap.guard_enabled { "true" } else { "false" });
+    out.push_str(r#","guardActive":"#);
+    out.push_str(if snap.guard_active { "true" } else { "false" });
+    out.push_str(r#","wc3MemMb":"#);
+    out.push_str(&snap.wc3_mem_mb.to_string());
+    out.push_str(r#","wc3HdWarning":"#);
+    out.push_str(if snap.wc3_hd_warning { "true" } else { "false" });
+    out.push_str(r#","ownedTotal":"#);
+    out.push_str(&snap.owned_unit_total.to_string());
+    out.push_str(r#","mapLabel":""#);
+    out.push_str(&escape_json(map_label));
+    out.push_str(r#"","mapVersion":""#);
+    out.push_str(&escape_json(map_version));
+    out.push_str(r#"","mapStatus":""#);
+    out.push_str(&escape_json(map_status));
+    out.push_str(r#"","units":{"#);
+    if snap.in_game {
+        for (idx, (code, count)) in snap.units.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            out.push('"');
+            out.push_str(&escape_json(code));
+            out.push_str("\":");
+            out.push_str(&count.to_string());
+        }
+    }
+    out.push_str(r#"},"banned":["#);
+    if snap.in_game {
+        for (idx, code) in snap.banned.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            out.push('"');
+            out.push_str(&escape_json(code));
+            out.push('"');
+        }
+    }
+    out.push_str(r#"],"gorosei":["#);
+    if snap.in_game {
+        for (idx, g) in snap.gorosei.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            out.push('"');
+            out.push_str(&escape_json(g));
+            out.push('"');
+        }
+    }
+    out.push_str(r#"],"abilities":["#);
+    if snap.in_game {
+        for (idx, a) in snap.abilities.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            out.push('"');
+            out.push_str(&escape_json(a));
+            out.push('"');
+        }
+    }
+    out.push_str("]}");
+    out
+}
+
+fn write_html_response(stream: &mut TcpStream, html: &str) {
+    let resp = format!(
+        "HTTP/1.1 200 OK\r\n\
+         Content-Type: text/html; charset=utf-8\r\n\
+         Content-Length: {len}\r\n\
+         Cache-Control: no-store\r\n\
+         Connection: close\r\n\r\n",
+        len = html.len()
+    );
+    let _ = stream.write_all(resp.as_bytes());
+    let _ = stream.write_all(html.as_bytes());
+}
+
+fn write_binary_response(
+    stream: &mut TcpStream,
+    status: &str,
+    content_type: &str,
+    cache_control: &str,
+    body: &[u8],
+) {
+    let hdr = format!(
+        "HTTP/1.1 {status}\r\n\
+         Content-Type: {content_type}\r\n\
+         Content-Length: {len}\r\n\
+         Cache-Control: {cache_control}\r\n\
+         Connection: close\r\n\r\n",
+        len = body.len()
+    );
+    let _ = stream.write_all(hdr.as_bytes());
+    let _ = stream.write_all(body);
+}
+
 fn write_response(stream: &mut TcpStream, status: &str, origin: &str, body: &str) {
     let resp = format!(
         "HTTP/1.1 {status}\r\n\
@@ -387,7 +599,7 @@ fn write_response(stream: &mut TcpStream, status: &str, origin: &str, body: &str
          Access-Control-Allow-Origin: {origin}\r\n\
          Vary: Origin\r\n\
          Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n\
-         Access-Control-Allow-Headers: Content-Type, Authorization, Cache-Control\r\n\
+         Access-Control-Allow-Headers: Content-Type, Authorization, Cache-Control, X-ORDR-Local\r\n\
          Access-Control-Allow-Private-Network: true\r\n\
          Connection: close\r\n\r\n\
          {body}",
@@ -425,6 +637,7 @@ mod tests {
                 overlay_session: "rust-test-1".to_string(),
                 ..Snapshot::default()
             }));
+            let catalog = Arc::new(RwLock::new(MapCatalog::default()));
             let captured = Arc::new(Mutex::new(Vec::<String>::new()));
             let cap_clone = Arc::clone(&captured);
             let handler = Arc::new(move |_snap: &Snapshot, cmd: &str| {
@@ -432,7 +645,7 @@ mod tests {
                 PostChatOutcome::CopiedOnly
             });
             // Port 0: never collides with a running app or a parallel test.
-            let srv = LocalServer::start(0, shared, handler).expect("start test server");
+            let srv = LocalServer::start(0, shared, catalog, handler).expect("start test server");
             Self { srv, captured }
         }
 
@@ -493,11 +706,28 @@ mod tests {
         assert!(r7.starts_with("HTTP/1.1 200 OK"));
         assert!(r7.contains(r#""ok":true"#));
 
+        // Local helper HTML + API endpoints
+        let r_ui = t.get("/helper", &host, None);
+        assert!(r_ui.starts_with("HTTP/1.1 200 OK"));
+        assert!(r_ui.contains("text/html"));
+        assert!(r_ui.contains("ORDR 로컬 조합도우미"));
+
+        let r_live = t.get("/api/live", &host, None);
+        assert!(r_live.starts_with("HTTP/1.1 200 OK"));
+        assert!(r_live.contains(r#""inGame":true"#));
+
+        let r_local_chat = t.raw(&format!(
+            "POST /api/postchat/%EB%82%A0%EC%94%A8%EB%8A%94%EB%A7%91%EC%9D%8C HTTP/1.1\r\nHost: {}\r\nOrigin: http://{}\r\nX-ORDR-Local: 1\r\nContent-Length: 0\r\n\r\n",
+            host, host
+        ));
+        assert!(r_local_chat.starts_with("HTTP/1.1 200 OK"), "{}", r_local_chat);
+        assert!(r_local_chat.contains("날씨는맑음"));
+
         // Read-only endpoints still work for local tools without an Origin header.
         let r8 = t.get("/status", "localhost", None);
         assert!(r8.starts_with("HTTP/1.1 200 OK"));
 
-        assert_eq!(t.captured.lock().unwrap().as_slice(), &["레베카조합"]);
+        assert_eq!(t.captured.lock().unwrap().as_slice(), &["레베카조합", "날씨는맑음"]);
         t.srv.stop();
     }
 
@@ -519,6 +749,12 @@ mod tests {
         let r = t.get("/warcraft3/postchat/rebecca", &host, None);
         assert!(r.starts_with("HTTP/1.1 403 Forbidden"), "{}", r);
         let r = t.get("/postchat/rebecca", &host, None);
+        assert!(r.starts_with("HTTP/1.1 403 Forbidden"));
+        // Local POST without X-ORDR-Local header or with foreign origin
+        let r = t.raw(&format!(
+            "POST /api/postchat/rebecca HTTP/1.1\r\nHost: {}\r\nOrigin: http://{}\r\nContent-Length: 0\r\n\r\n",
+            host, host
+        ));
         assert!(r.starts_with("HTTP/1.1 403 Forbidden"));
 
         assert!(t.captured.lock().unwrap().is_empty());

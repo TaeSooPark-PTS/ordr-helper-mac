@@ -11,6 +11,7 @@ const OBJC_SOURCES: &[&str] = &[
     "src/clear_history.m",
     "src/menubar_chat.m",
     "src/menubar_login.m",
+    "src/menubar_guard.m",
 ];
 
 fn main() {
@@ -85,4 +86,8 @@ fn main() {
     println!("cargo:rustc-link-lib=framework=WebKit");
     println!("cargo:rustc-link-lib=framework=Carbon");
     println!("cargo:rustc-link-lib=framework=ServiceManagement");
+    println!("cargo:rustc-link-lib=framework=IOKit");
+    // System compression libraries shipped in the macOS SDK (0 external crates).
+    println!("cargo:rustc-link-lib=z");
+    println!("cargo:rustc-link-lib=bz2");
 }

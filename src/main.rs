@@ -1,5 +1,6 @@
 mod clears;
 mod json;
+mod map_extract;
 mod reader;
 mod rules;
 mod scanner;
@@ -7,12 +8,17 @@ mod server;
 
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
 use std::thread;
 use std::time::Duration;
 
 use clears::ClearTracker;
+use map_extract::{
+    default_wc3_log_path, default_wc3_maps_dir, extract_map_to_dir, resolve_ordr_map_in,
+    MapCatalog, MapCatalogWatcher,
+};
 use reader::{Snapshot, WC3Reader};
 use server::{LocalServer, PostChatOutcome, DEFAULT_PORT};
 
@@ -21,12 +27,14 @@ extern "C" {
         on_rescan: extern "C" fn(),
         on_quit: extern "C" fn(),
         on_autochat_changed: extern "C" fn(i32),
+        on_guard_changed: extern "C" fn(i32),
         on_manual_clear: extern "C" fn(),
         on_quick_chat: extern "C" fn(*const c_char),
         on_open_rules: extern "C" fn(),
         open_window_on_launch: i32,
     );
     fn menubar_notify_clears_changed();
+    fn menubar_set_session_guard(active: i32);
     fn menubar_update(
         conn_state: i32,
         short_title: *const c_char,
@@ -43,6 +51,7 @@ static RESCAN_REQUESTED: AtomicBool = AtomicBool::new(false);
 static RELOAD_RULES_REQUESTED: AtomicBool = AtomicBool::new(false);
 static SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
 static AUTO_CHAT_ENABLED: AtomicBool = AtomicBool::new(false);
+static GUARD_ENABLED: AtomicBool = AtomicBool::new(true);
 static MANUAL_CLEAR_REQUESTED: AtomicBool = AtomicBool::new(false);
 static SHARED_SNAP: OnceLock<Arc<RwLock<Snapshot>>> = OnceLock::new();
 
@@ -56,6 +65,10 @@ extern "C" fn handle_quit() {
 
 extern "C" fn handle_autochat_changed(enabled: i32) {
     AUTO_CHAT_ENABLED.store(enabled != 0, Ordering::Relaxed);
+}
+
+extern "C" fn handle_guard_changed(enabled: i32) {
+    GUARD_ENABLED.store(enabled != 0, Ordering::Relaxed);
 }
 
 extern "C" fn handle_manual_clear() {
@@ -93,6 +106,9 @@ extern "C" fn handle_quick_chat(c_cmd: *const c_char) {
 /// changed, so UI-side state such as the Accessibility permission badge stays current.
 const MENUBAR_FORCE_REFRESH_TICKS: u32 = 8;
 
+/// Poll ticks (350ms each) between automatic checks for newly downloaded `ORDR*.w3x` maps (~5s).
+const MAP_SCAN_INTERVAL_TICKS: u32 = 14;
+
 #[derive(Clone, PartialEq, Eq)]
 struct MenubarState {
     conn_state: i32,
@@ -110,6 +126,7 @@ fn build_menubar_state(
     rules_summary: &str,
     rules_error: Option<&str>,
     server_status: &str,
+    map_status: &str,
 ) -> MenubarState {
     let (conn_state, short_title) = if snap.in_game {
         (2, format!("● {}기", snap.owned_unit_total))
@@ -132,6 +149,18 @@ fn build_menubar_state(
     if let Some(ref evo) = snap.evolution_code {
         extras.push(format!("진화체: {}", evo));
     }
+    if snap.attached && snap.wc3_mem_mb > 0 {
+        let gb = (snap.wc3_mem_mb as f64) / 1024.0;
+        if snap.wc3_mem_mb >= 5000 {
+            extras.push(format!("⚠ 페이탈 위험 (워3 {:.1}GB · 재실행 권장)", gb));
+        } else if snap.wc3_mem_mb >= 3800 {
+            extras.push(format!("주의 · 워3 {:.1}GB", gb));
+        } else if snap.guard_active {
+            extras.push(format!("🛡 끊김방지 ON · 워3 {:.1}GB", gb));
+        }
+    } else if snap.guard_active {
+        extras.push("🛡 절전·끊김방지 활성".to_string());
+    }
     let mut extra_line = if extras.is_empty() {
         rules_summary.to_string()
     } else {
@@ -146,13 +175,19 @@ fn build_menubar_state(
         };
     }
 
+    let combined_server = if map_status.is_empty() {
+        server_status.to_string()
+    } else {
+        format!("{} · {}", map_status, server_status)
+    };
+
     MenubarState {
         conn_state,
         short_title,
         state_line: snap.status_detail.clone(),
         extra_line,
         clears_line: clears_summary.to_string(),
-        server_line: server_status.to_string(),
+        server_line: combined_server,
         offset_line: format!("동적 오프셋: {}", snap.offset_summary),
     }
 }
@@ -178,6 +213,54 @@ fn push_menubar_state(st: &MenubarState) {
     }
 }
 
+fn run_cli_extract_map(args: &[String]) -> i32 {
+    let idx = args.iter().position(|a| a == "--extract-map").unwrap();
+    let map_arg = args.get(idx + 1).filter(|a| !a.starts_with("--"));
+    let out_arg = if map_arg.is_some() {
+        args.get(idx + 2).filter(|a| !a.starts_with("--"))
+    } else {
+        None
+    };
+
+    let map_path = match map_arg {
+        Some(p) => PathBuf::from(p),
+        None => match resolve_ordr_map_in(&default_wc3_maps_dir(), &default_wc3_log_path(), false) {
+            Some(p) => p,
+            None => {
+                eprintln!(
+                    "EXTRACT FAILED: ORDR*.w3x 맵을 찾지 못했습니다 ({})",
+                    default_wc3_maps_dir().display()
+                );
+                return 1;
+            }
+        },
+    };
+
+    let out_dir = match out_arg {
+        Some(p) => PathBuf::from(p),
+        None => {
+            let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+            PathBuf::from(home).join("Library/Application Support/ordr_helper_mac/extracted")
+        }
+    };
+
+    match extract_map_to_dir(&map_path, &out_dir, None) {
+        Ok(cat) => {
+            println!("MAP: {}", cat.map_path.display());
+            println!("OUT: {}", cat.cache_dir.display());
+            println!(
+                "DONE: {} units, {} recipes, {} icons in {} ms",
+                cat.unit_count, cat.recipe_count, cat.icon_count, cat.extract_ms
+            );
+            0
+        }
+        Err(err) => {
+            eprintln!("EXTRACT FAILED: {}", err);
+            1
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
 
@@ -200,9 +283,14 @@ fn main() {
         }
     }
 
+    if args.iter().any(|a| a == "--extract-map") {
+        std::process::exit(run_cli_extract_map(&args));
+    }
+
     let headless = args.iter().any(|a| a == "--headless");
     let background = args.iter().any(|a| a == "--background");
     let shared = Arc::new(RwLock::new(Snapshot::default()));
+    let shared_catalog = Arc::new(RwLock::new(MapCatalog::default()));
     let _ = SHARED_SNAP.set(Arc::clone(&shared));
 
     let postchat_handler = Arc::new(move |snap: &Snapshot, cmd: &str| -> PostChatOutcome {
@@ -226,43 +314,80 @@ fn main() {
         }
     });
 
-    let (server_opt, server_status) =
-        match LocalServer::start(DEFAULT_PORT, Arc::clone(&shared), postchat_handler) {
-            Ok(srv) => {
-                let msg = format!("웹 브릿지 활성: http://127.0.0.1:{}", srv.port());
-                (Some(srv), msg)
-            }
-            Err(err) => (None, format!("웹 브릿지 오류: {}", err)),
-        };
+    let (server_opt, server_status) = match LocalServer::start(
+        DEFAULT_PORT,
+        Arc::clone(&shared),
+        Arc::clone(&shared_catalog),
+        postchat_handler,
+    ) {
+        Ok(srv) => {
+            let msg = format!("http://127.0.0.1:{}/helper", srv.port());
+            (Some(srv), msg)
+        }
+        Err(err) => (None, format!("로컬 서버 오류: {}", err)),
+    };
 
     if headless {
         eprintln!("[ordr_helper_mac] headless mode · {}", server_status);
     }
 
     let shared_bg = Arc::clone(&shared);
+    let catalog_bg = Arc::clone(&shared_catalog);
     let srv_status_bg = server_status.clone();
     thread::Builder::new()
         .name("wc3-poller".into())
         .spawn(move || {
             let mut wc3 = WC3Reader::new();
             let mut tracker = ClearTracker::new_default();
+            let mut map_watcher = MapCatalogWatcher::new_default();
             let mut clears_note: Option<String> = None;
             let mut note_ticks: u32 = 0;
             let mut last_log = String::new();
             let mut last_rules_error: Option<String> = None;
             let mut last_pushed: Option<MenubarState> = None;
             let mut ticks_since_push: u32 = 0;
+            let mut map_scan_ticks: u32 = MAP_SCAN_INTERVAL_TICKS;
+            let mut last_in_game = false;
+            let mut last_guard_active = false;
 
             while !SHUTDOWN_REQUESTED.load(Ordering::Relaxed) {
-                if RESCAN_REQUESTED.swap(false, Ordering::Relaxed) {
+                let rescan_now = RESCAN_REQUESTED.swap(false, Ordering::Relaxed);
+                if rescan_now {
                     wc3.force_rescan();
                 }
                 if RELOAD_RULES_REQUESTED.swap(false, Ordering::Relaxed) {
                     wc3.reload_rules_now();
                 }
-                let snap = wc3.poll();
+                let mut snap = wc3.poll();
+                let guard_on = GUARD_ENABLED.load(Ordering::Relaxed);
+                let guard_active = guard_on && snap.attached;
+                snap.guard_enabled = guard_on;
+                snap.guard_active = guard_active;
+                if guard_active != last_guard_active {
+                    last_guard_active = guard_active;
+                    if !headless {
+                        unsafe { menubar_set_session_guard(if guard_active { 1 } else { 0 }) };
+                    }
+                }
                 if let Ok(mut guard) = shared_bg.write() {
                     *guard = snap.clone();
+                }
+
+                // Auto-detect & extract ORDR*.w3x map on startup, on entering/exiting a match,
+                // on manual rescan, or every ~5 seconds when a newer map lands in Maps/Download.
+                map_scan_ticks += 1;
+                let game_toggled = snap.in_game != last_in_game;
+                last_in_game = snap.in_game;
+                if rescan_now || game_toggled || map_scan_ticks >= MAP_SCAN_INTERVAL_TICKS {
+                    map_scan_ticks = 0;
+                    if let Some(updated_cat) = map_watcher.refresh(snap.in_game, rescan_now) {
+                        if headless {
+                            eprintln!("[ordr_helper_mac] {}", updated_cat.status_line);
+                        }
+                        if let Ok(mut cg) = catalog_bg.write() {
+                            *cg = updated_cat.clone();
+                        }
+                    }
                 }
 
                 if let Some(ev) = tracker.observe(&snap) {
@@ -327,12 +452,14 @@ fn main() {
                     }
                 } else {
                     let r_summary = wc3.rules_summary();
+                    let map_status = map_watcher.current().status_line.as_str();
                     let state = build_menubar_state(
                         &snap,
                         &clears_line,
                         &r_summary,
                         rules_error.as_deref(),
                         &srv_status_bg,
+                        map_status,
                     );
                     ticks_since_push += 1;
                     if last_pushed.as_ref() != Some(&state) || ticks_since_push >= MENUBAR_FORCE_REFRESH_TICKS {
@@ -357,6 +484,7 @@ fn main() {
                 handle_rescan,
                 handle_quit,
                 handle_autochat_changed,
+                handle_guard_changed,
                 handle_manual_clear,
                 handle_quick_chat,
                 handle_open_rules,

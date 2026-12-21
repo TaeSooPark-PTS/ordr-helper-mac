@@ -159,3 +159,17 @@ int32_t wc3_read_bytes(uint32_t task, uint64_t addr, void *buf, size_t len) {
     );
     return (kr == KERN_SUCCESS && out_size == (mach_vm_size_t)len) ? 1 : 0;
 }
+
+/// Read-only physical memory footprint of the Warcraft III process in MiB (via libproc).
+/// Used to warn the player before long-session WC3 memory leaks cause a Fatal Error.
+uint32_t wc3_process_memory_mb(int32_t pid) {
+    if (pid <= 0) {
+        return 0;
+    }
+    struct rusage_info_v4 ri;
+    memset(&ri, 0, sizeof(ri));
+    if (proc_pid_rusage((pid_t)pid, RUSAGE_INFO_V4, (rusage_info_t *)&ri) != 0) {
+        return 0;
+    }
+    return (uint32_t)(ri.ri_phys_footprint / (1024ULL * 1024ULL));
+}

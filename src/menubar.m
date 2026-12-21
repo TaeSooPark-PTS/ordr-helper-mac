@@ -3,6 +3,7 @@
 VoidCallback g_on_rescan = NULL;
 VoidCallback g_on_quit = NULL;
 BoolCallback g_on_autochat_changed = NULL;
+BoolCallback g_on_guard_changed = NULL;
 VoidCallback g_on_manual_clear = NULL;
 StrCallback g_on_quick_chat = NULL;
 VoidCallback g_on_open_rules = NULL;
@@ -11,8 +12,10 @@ static BOOL g_open_window_on_launch = YES;
 static const UInt32 kHotKeyOverlayId = 1;
 static const UInt32 kHotKeyClickThroughId = 2;
 
+NSString *const kLocalHelperURL = @"http://127.0.0.1:25625/helper";
 NSString *const kTmoHelperURL = @"https://tmo.gg/g/ord/build-helper";
 NSString *const kAutoChatPrefKey = @"ORDRHelperAutoChatEnabled";
+NSString *const kGuardPrefKey = @"ORDRHelperGuardEnabled";
 NSString *const kOverlayAlphaPrefKey = @"ORDRHelperOverlayAlpha";
 NSString *const kOverlayFramePrefKey = @"ORDRHelperOverlayFrame";
 NSString *const kQuickCmdsPrefKey = @"ORDRHelperQuickCommands";
@@ -141,6 +144,10 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
 
     BOOL savedAuto = [[NSUserDefaults standardUserDefaults] boolForKey:kAutoChatPrefKey];
     [self applyAutoChatState:savedAuto notifyRust:YES];
+
+    NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+    BOOL savedGuard = ([ud objectForKey:kGuardPrefKey] == nil) ? YES : [ud boolForKey:kGuardPrefKey];
+    [self applyGuardState:savedGuard notifyRust:YES];
 
     // Re-register (and migrate a legacy ~/Library/LaunchAgents entry) without prompting.
     BOOL loginOn = is_login_item_installed();
@@ -289,11 +296,17 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
 
     [menu addItem:[NSMenuItem separatorItem]];
 
-    NSMenuItem *openWeb = [[NSMenuItem alloc] initWithTitle:@"TMO.GG 조합도우미 열기 (브라우저)"
-                                                     action:@selector(openTmoHelper:)
+    NSMenuItem *openWeb = [[NSMenuItem alloc] initWithTitle:@"로컬 조합도우미 열기 (브라우저)"
+                                                     action:@selector(openLocalHelper:)
                                               keyEquivalent:@"o"];
     openWeb.target = self;
     [menu addItem:openWeb];
+
+    NSMenuItem *openTmoWeb = [[NSMenuItem alloc] initWithTitle:@"TMO.GG 웹 열기 (외부 호환)"
+                                                        action:@selector(openTmoHelper:)
+                                                 keyEquivalent:@""];
+    openTmoWeb.target = self;
+    [menu addItem:openTmoWeb];
 
     NSMenuItem *openClears = [[NSMenuItem alloc] initWithTitle:@"클리어 기록 & 통계 보기"
                                                         action:@selector(showClearsWindow:)
@@ -319,6 +332,12 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
     openMapDir.target = self;
     [menu addItem:openMapDir];
 
+    NSMenuItem *openCacheDir = [[NSMenuItem alloc] initWithTitle:@"추출된 맵 데이터 폴더 열기 (units/recipes/icons)"
+                                                          action:@selector(openMapCacheFolder:)
+                                                   keyEquivalent:@""];
+    openCacheDir.target = self;
+    [menu addItem:openCacheDir];
+
     [menu addItem:[NSMenuItem separatorItem]];
 
     self.autoChatItem = [[NSMenuItem alloc] initWithTitle:@""
@@ -332,6 +351,12 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
                                                  keyEquivalent:@""];
     openAxItem.target = self;
     [menu addItem:openAxItem];
+
+    self.guardItem = [[NSMenuItem alloc] initWithTitle:@""
+                                                action:@selector(toggleGuard:)
+                                         keyEquivalent:@""];
+    self.guardItem.target = self;
+    [menu addItem:self.guardItem];
 
     self.loginItem = [[NSMenuItem alloc] initWithTitle:@""
                                                 action:@selector(toggleLoginItem:)
@@ -357,7 +382,7 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
 }
 
 - (void)buildMiniWindow {
-    NSRect frame = NSMakeRect(0, 0, 412, 548);
+    NSRect frame = NSMakeRect(0, 0, 412, 574);
     NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable;
     NSWindow *win = [[NSWindow alloc] initWithContentRect:frame
                                                 styleMask:style
@@ -436,7 +461,7 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
     NSButton *openWebBtn = make_button(NSMakeRect(230, 156, 166, 34),
                                        @"브라우저로 열기",
                                        self,
-                                       @selector(openTmoHelper:));
+                                       @selector(openLocalHelper:));
     openWebBtn.controlSize = NSControlSizeLarge;
     openWebBtn.font = [NSFont systemFontOfSize:12.5 weight:NSFontWeightMedium];
     [root addSubview:openWebBtn];
@@ -497,8 +522,8 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
     [cQ addSubview:self.winQuickBarContainer];
     [root addSubview:cardQuick];
 
-    // Card 2: Settings & ⚒ PostChat
-    NSView *card2 = make_card(NSMakeRect(16, 314, 380, 102));
+    // Card 2: Settings, Anti-Disconnect Guard & ⚒ PostChat
+    NSView *card2 = make_card(NSMakeRect(16, 314, 380, 128));
     NSView *c2 = ((NSBox *)card2).contentView;
 
     self.winAutoChatCheck = [[NSButton alloc] initWithFrame:NSMakeRect(12, 10, 256, 20)];
@@ -529,7 +554,15 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
                                        [NSColor tertiaryLabelColor]);
     [c2 addSubview:self.winPostchatLabel];
 
-    self.winLoginCheck = [[NSButton alloc] initWithFrame:NSMakeRect(12, 72, 356, 20)];
+    self.winGuardCheck = [[NSButton alloc] initWithFrame:NSMakeRect(12, 72, 356, 20)];
+    [self.winGuardCheck setButtonType:NSButtonTypeSwitch];
+    self.winGuardCheck.title = @"🛡 페이탈 · 연결 끊김 방지 (게임 중 절전 차단 · 메모리 감시)";
+    self.winGuardCheck.font = [NSFont systemFontOfSize:12.0 weight:NSFontWeightMedium];
+    self.winGuardCheck.target = self;
+    self.winGuardCheck.action = @selector(toggleGuardFromWindow:);
+    [c2 addSubview:self.winGuardCheck];
+
+    self.winLoginCheck = [[NSButton alloc] initWithFrame:NSMakeRect(12, 98, 356, 20)];
     [self.winLoginCheck setButtonType:NSButtonTypeSwitch];
     self.winLoginCheck.title = @"Mac 로그인 시 자동 실행 (메뉴바 백그라운드)";
     self.winLoginCheck.font = [NSFont systemFontOfSize:12.5 weight:NSFontWeightMedium];
@@ -539,7 +572,7 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
     [root addSubview:card2];
 
     // Card 3: Clears log & Stats Viewer
-    NSView *card3 = make_card(NSMakeRect(16, 424, 380, 66));
+    NSView *card3 = make_card(NSMakeRect(16, 450, 380, 66));
     NSView *c3 = ((NSBox *)card3).contentView;
 
     self.winClearsLabel = make_label(NSMakeRect(12, 10, 356, 18),
@@ -564,28 +597,28 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
     [root addSubview:card3];
 
     // Footer buttons
-    NSButton *rulesBtn = make_button(NSMakeRect(16, 502, 92, 24),
+    NSButton *rulesBtn = make_button(NSMakeRect(16, 528, 92, 24),
                                      @"규칙 JSON",
                                      self,
                                      @selector(triggerOpenRules:));
     rulesBtn.controlSize = NSControlSizeSmall;
     [root addSubview:rulesBtn];
 
-    NSButton *mapDirBtn = make_button(NSMakeRect(114, 502, 88, 24),
+    NSButton *mapDirBtn = make_button(NSMakeRect(114, 528, 88, 24),
                                       @"맵 폴더",
                                       self,
                                       @selector(openMapsFolder:));
     mapDirBtn.controlSize = NSControlSizeSmall;
     [root addSubview:mapDirBtn];
 
-    NSButton *rescanBtn = make_button(NSMakeRect(208, 502, 92, 24),
+    NSButton *rescanBtn = make_button(NSMakeRect(208, 528, 92, 24),
                                       @"오프셋 재스캔",
                                       self,
                                       @selector(triggerRescan:));
     rescanBtn.controlSize = NSControlSizeSmall;
     [root addSubview:rescanBtn];
 
-    NSButton *quitBtn = make_button(NSMakeRect(314, 502, 82, 24),
+    NSButton *quitBtn = make_button(NSMakeRect(314, 528, 82, 24),
                                     @"완전 종료",
                                     self,
                                     @selector(quitApp:));
@@ -703,6 +736,33 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
     }
 }
 
+- (void)applyGuardState:(BOOL)enabled notifyRust:(BOOL)notify {
+    NSControlStateValue st = enabled ? NSControlStateValueOn : NSControlStateValueOff;
+    self.guardItem.state = st;
+    self.winGuardCheck.state = st;
+    self.guardItem.title = enabled
+        ? @"🛡 페이탈 · 연결 끊김 방지 (ON)"
+        : @"🛡 페이탈 · 연결 끊김 방지 (OFF)";
+    if (notify && g_on_guard_changed) {
+        g_on_guard_changed(enabled ? 1 : 0);
+    }
+}
+
+- (void)setGuardEnabledUI:(BOOL)next {
+    [[NSUserDefaults standardUserDefaults] setBool:next forKey:kGuardPrefKey];
+    [self applyGuardState:next notifyRust:YES];
+}
+
+- (void)toggleGuard:(id)sender {
+    BOOL next = (self.guardItem.state != NSControlStateValueOn);
+    [self setGuardEnabledUI:next];
+}
+
+- (void)toggleGuardFromWindow:(id)sender {
+    BOOL next = (self.winGuardCheck.state == NSControlStateValueOn);
+    [self setGuardEnabledUI:next];
+}
+
 - (void)applyLoginItemState:(BOOL)enabled {
     NSControlStateValue st = enabled ? NSControlStateValueOn : NSControlStateValueOff;
     self.loginItem.state = st;
@@ -760,9 +820,24 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
     [[NSWorkspace sharedWorkspace] openURL:url];
 }
 
+- (void)openLocalHelper:(id)sender {
+    NSURL *url = [NSURL URLWithString:kLocalHelperURL];
+    [[NSWorkspace sharedWorkspace] openURL:url];
+}
+
 - (void)openTmoHelper:(id)sender {
     NSURL *url = [NSURL URLWithString:kTmoHelperURL];
     [[NSWorkspace sharedWorkspace] openURL:url];
+}
+
+- (void)openMapCacheFolder:(id)sender {
+    NSString *path = [NSHomeDirectory() stringByAppendingPathComponent:
+                      @"Library/Application Support/ordr_helper_mac/map_cache"];
+    [[NSFileManager defaultManager] createDirectoryAtPath:path
+                              withIntermediateDirectories:YES
+                                               attributes:nil
+                                                    error:nil];
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:path]];
 }
 
 - (void)triggerOpenRules:(id)sender {
@@ -794,6 +869,7 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
 }
 
 - (void)quitApp:(id)sender {
+    menubar_set_session_guard(0);
     [self unregisterGlobalHotKeys];
     [self destroyOverlay];
     if (g_on_quit) {
@@ -809,6 +885,7 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
 void menubar_run(VoidCallback on_rescan,
                  VoidCallback on_quit,
                  BoolCallback on_autochat_changed,
+                 BoolCallback on_guard_changed,
                  VoidCallback on_manual_clear,
                  StrCallback on_quick_chat,
                  VoidCallback on_open_rules,
@@ -817,6 +894,7 @@ void menubar_run(VoidCallback on_rescan,
         g_on_rescan = on_rescan;
         g_on_quit = on_quit;
         g_on_autochat_changed = on_autochat_changed;
+        g_on_guard_changed = on_guard_changed;
         g_on_manual_clear = on_manual_clear;
         g_on_quick_chat = on_quick_chat;
         g_on_open_rules = on_open_rules;

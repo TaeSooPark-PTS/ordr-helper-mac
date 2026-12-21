@@ -1,9 +1,9 @@
 [package]
 name = "ordr-helper-mac"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 license = "MIT"
-description = "Ultra-lightweight, read-only macOS Warcraft III ORDR companion and local tmo.gg protocol bridge"
+description = "Ultra-lightweight, read-only macOS Warcraft III ORDR standalone local mix helper & auto .w3x extractor"
 
 [profile.release]
 opt-level = "s"
