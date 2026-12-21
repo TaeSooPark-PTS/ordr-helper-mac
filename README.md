@@ -7,7 +7,7 @@
 
 # ordr_helper_mac — 맥 전용 원랜디 조합도우미
 
-> ⬇️ **[ordr_helper_mac v0.5.1 맥 앱 바로 다운로드 (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.1/ordr_helper_mac.zip)** · [릴리스 노트 보기 (v0.5.1)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.1)  
+> ⬇️ **[ordr_helper_mac v0.5.2 맥 앱 바로 다운로드 (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.2/ordr_helper_mac.zip)** · [릴리스 노트 보기 (v0.5.2)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.2)  
 > macOS 14 이상 · 애플 실리콘(M1~M4) & 인텔 맥 모두 지원 · 한국어 / English / 日本語 / 简体中文 자동 전환
 
 맥에서 **워크래프트 3 원피스 랜덤 디펜스(원랜디)**를 플레이할 때 사용하는 **초경량 맥 전용 실시간 조합도우미**입니다.
@@ -75,7 +75,7 @@
 
 ## 설치 및 시작 방법
 
-1. **[ordr_helper_mac.zip (v0.5.1) 다운로드](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.1/ordr_helper_mac.zip)**를 눌러 파일을 내려받고 압축을 풉니다.
+1. **[ordr_helper_mac.zip (v0.5.2) 다운로드](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.2/ordr_helper_mac.zip)**를 눌러 파일을 내려받고 압축을 풉니다.
 2. **`ordr_helper_mac.app`**을 맥의 **응용 프로그램(`Applications`)** 폴더로 옮긴 뒤 실행합니다.
 3. 워크래프트 3를 켜고 원랜디 게임을 시작하면 자동으로 연결됩니다. 게임 중 **`⌥⌘O`**를 눌러 오버레이를 띄우거나, 상태 창에서 **`브라우저로 열기`**를 눌러 듀얼 모니터에서도 편하게 볼 수 있습니다.
 

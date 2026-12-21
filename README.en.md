@@ -7,7 +7,7 @@
 
 # ordr_helper_mac — ORDR Mix Helper for Mac
 
-> ⬇️ **[Download ordr_helper_mac v0.5.1 for Mac (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.1/ordr_helper_mac.zip)** · [View Release Notes (v0.5.1)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.1)  
+> ⬇️ **[Download ordr_helper_mac v0.5.2 for Mac (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.2/ordr_helper_mac.zip)** · [View Release Notes (v0.5.2)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.2)  
 > macOS 14+ · Apple Silicon (M1–M4) & Intel · Auto-switches Korean / English / Japanese / Chinese
 
 An ultra-lightweight, Mac-native **One Piece Random Defense (ORDR)** mix helper for Warcraft III.
@@ -75,7 +75,7 @@ Launch the app for a clean status window, or close it to keep running quietly in
 
 ## Installation & Getting Started
 
-1. Click **[Download ordr_helper_mac.zip (v0.5.1)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.1/ordr_helper_mac.zip)** and unzip the file.
+1. Click **[Download ordr_helper_mac.zip (v0.5.2)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.2/ordr_helper_mac.zip)** and unzip the file.
 2. Move **`ordr_helper_mac.app`** into your **Applications** folder and open it.
 3. Launch Warcraft III and start an ORDR match — it connects automatically. Press **`⌥⌘O`** in-game for the floating overlay, or click **Open in Browser** to view it full-size on a second monitor.
 

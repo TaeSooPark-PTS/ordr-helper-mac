@@ -7,7 +7,7 @@
 
 # ordr_helper_mac — Mac専用 ORDR 組み合わせヘルパー
 
-> ⬇️ **[ordr_helper_mac v0.5.1 Mac版を今すぐダウンロード (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.1/ordr_helper_mac.zip)** · [リリースノート (v0.5.1)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.1)  
+> ⬇️ **[ordr_helper_mac v0.5.2 Mac版を今すぐダウンロード (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.2/ordr_helper_mac.zip)** · [リリースノート (v0.5.2)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.5.2)  
 > macOS 14 以降 · Apple Silicon (M1〜M4) & Intel Mac 両対応 · 日本語 / 韓国語 / 英語 / 中国語 自動切替
 
 Mac で **Warcraft III「One Piece Random Defense (ORDR / ワンランディ)」**をプレイする際の、超軽量 **Mac 専用リアルタイム組み合わせヘルパー**です。
@@ -75,7 +75,7 @@ Mac で **Warcraft III「One Piece Random Defense (ORDR / ワンランディ)」
 
 ## インストールと使い方
 
-1. **[ordr_helper_mac.zip (v0.5.1) をダウンロード](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.1/ordr_helper_mac.zip)**して解凍します。
+1. **[ordr_helper_mac.zip (v0.5.2) をダウンロード](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.2/ordr_helper_mac.zip)**して解凍します。
 2. **`ordr_helper_mac.app`** を **アプリケーション（`Applications`）** フォルダへ移動して起動します。
 3. Warcraft III で ORDR を始めると自動で連携されます。プレイ中に **`⌥⌘O`** でオーバーレイを開くか、**ブラウザで開く**ボタンからサブモニターで大きく表示することもできます。
 

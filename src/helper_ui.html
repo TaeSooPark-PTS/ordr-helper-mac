@@ -1779,7 +1779,7 @@ button { cursor: pointer; background: none; border: none; }
                 <button class="fav-btn ${favorites.has(u.id) ? 'on' : ''}" data-fav="${esc(u.id)}">★</button>
               </div>
               <div class="u-sub">
-                <span class="tier-tag">${tierLabel(u.tier)}</span>
+                <span class="tier-tag">${esc(tierLabel(u.tier))}</span>
                 ${tags.slice(0, 4).join('')}
               </div>
             </div>
@@ -1811,7 +1811,7 @@ button { cursor: pointer; background: none; border: none; }
         <div>
           <div class="tree-node ${n.status}" data-jump="${esc(n.id)}">
             ${iconHtml(u, ver)}
-            <span class="tier-tag" style="--tc:${tm.color};font-size:9.5px;">${tierLabel(u.tier)}</span>
+            <span class="tier-tag" style="--tc:${tm.color};font-size:9.5px;">${esc(tierLabel(u.tier))}</span>
             <span class="tn-name">${esc(u.name)}</span>
             <span class="tn-st">${stTxt}</span>
           </div>
@@ -1833,7 +1833,7 @@ button { cursor: pointer; background: none; border: none; }
     const owned = inv[u.id] || 0;
     const ev = evalMap.get(u.id);
 
-    $detailTitle.innerHTML = `<span class="tier-tag" style="--tc:${tm.color};margin-right:6px;">${tierLabel(u.tier)}</span>${esc(u.name)}`;
+    $detailTitle.innerHTML = `<span class="tier-tag" style="--tc:${tm.color};margin-right:6px;">${esc(tierLabel(u.tier))}</span>${esc(u.name)}`;
     $detailFav.classList.toggle('on', favorites.has(u.id));
 
     const dps = u.cd > 0 ? Math.round(u.dmg / u.cd).toLocaleString() : '-';
@@ -1851,7 +1851,7 @@ button { cursor: pointer; background: none; border: none; }
           <div class="u-ico" style="--tc:${tm.color};width:52px;height:52px;">${iconHtml(u, ver)}</div>
           <div style="flex:1;min-width:0;">
             <div style="font-size:14px;font-weight:800;">${esc(u.name)}</div>
-            <div style="font-size:11px;color:var(--muted);margin-top:2px;">ID: ${esc(u.id)} · ${u.atkType || 'normal'}</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px;">ID: ${esc(u.id)} · ${esc(u.atkType || 'normal')}</div>
           </div>
           ${simHtml}
         </div>
@@ -1916,7 +1916,7 @@ button { cursor: pointer; background: none; border: none; }
           <div class="up-list">
             ${ups.map(up => {
               const utm = TIER_META[up.tier] || TIER_META.token;
-              return `<div class="up-chip" data-jump="${esc(up.id)}" style="border-color:${utm.color}66">${iconHtml(up, ver)}<span>${esc(up.name)}</span><span class="tier-tag" style="--tc:${utm.color};font-size:9.5px;">${tierLabel(up.tier)}</span></div>`;
+              return `<div class="up-chip" data-jump="${esc(up.id)}" style="border-color:${utm.color}66">${iconHtml(up, ver)}<span>${esc(up.name)}</span><span class="tier-tag" style="--tc:${utm.color};font-size:9.5px;">${esc(tierLabel(up.tier))}</span></div>`;
             }).join('')}
           </div>
         </div>`;
