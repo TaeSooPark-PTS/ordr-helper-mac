@@ -77,8 +77,17 @@ Launch the app for a clean status window, or close it to keep running quietly in
 
 1. Click **[Download ordr_helper_mac.zip (v0.5.1)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.5.1/ordr_helper_mac.zip)** and unzip the file.
 2. Move **`ordr_helper_mac.app`** into your **Applications** folder and open it.
-   - On first launch, if macOS shows an "unidentified developer" warning, go to `System Settings → Privacy & Security → Open Anyway`, or run `xattr -cr ordr_helper_mac.app` in Terminal.
 3. Launch Warcraft III and start an ORDR match — it connects automatically. Press **`⌥⌘O`** in-game for the floating overlay, or click **Open in Browser** to view it full-size on a second monitor.
+
+> [!TIP]
+> ### ⚠️ If macOS Shows a Security Warning on First Launch
+> Because this is a free indie app without a paid Apple Developer signature, macOS may show **"Unidentified developer"**, **"Apple cannot check it for malicious software"**, or **"is damaged and can't be opened"** on first launch. *(The file is not actually damaged!)* Allow it **just once** using either method below:
+>
+> - **Option 1 (System Settings):** Close the popup, open **`System Settings` → `Privacy & Security`**, scroll to the bottom, click **`Open Anyway`** next to `ordr_helper_mac.app`, and confirm with your password or Touch ID.
+> - **Option 2 (One-line Terminal command — best if macOS says "damaged"):** After moving the app to **Applications**, open the **Terminal** app, paste the line below, and press `Enter`:
+>   ```bash
+>   xattr -cr /Applications/ordr_helper_mac.app
+>   ```
 
 ---
 
