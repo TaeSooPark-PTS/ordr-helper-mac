@@ -39,7 +39,7 @@ function run(argv) {
 
   var env = new Function(
     i18nSrc + '\n' + plannerSrc + '\n' +
-    'return { I18N, computeTeamStats, simulateCraft, computeCraftStatDelta, ' +
+    'return { I18N, checkRecipeResources, subtractResources, compareResourceCost, computeTeamStats, simulateCraft, computeCraftStatDelta, ' +
     'makeLeafWeightEstimator, evaluateRecipeCore, evaluateTargetCore, evaluatePlan, evaluateCraftImpact, ' +
     'formatDurationMMSS, encodeBuildCode, decodeBuildCode, checkBuildCompatibility, ' +
     'deriveSmartTemplates, extractClearBuildPins, detectCoachStatDrop, rankHudTopCraftables };'
@@ -294,6 +294,205 @@ function run(argv) {
   var hudTop = env.rankHudTopCraftables(['u1', 'u2', 'r1'], units, evalMapHud, impMapHud, new Set(), function(t){ return rankMap[t] || 0; });
   assert(hudTop.length === 2 && hudTop[0].u.id === 'u1' && hudTop[1].u.id === 'u2', 'HUD Top-5 ranks helpful u1 ahead of hurting u2');
 
-  return 'OK: 14 planner, HUD, coach, build-library & 4-language I18N test suites passed';
+  // 15) Live Gold/Lumber affordability & recursive remaining wood/gold calculation (v0.8.0)
+  var rcUnknown = env.checkRecipeResources({ wood: 5, gold: 5000 }, null);
+  assert(!rcUnknown.known && rcUnknown.affordable && rcUnknown.shortWood === 0 && rcUnknown.shortGold === 0, 'Null resources never falsely block');
+  var rcZero = env.checkRecipeResources({ wood: 3, gold: 5000 }, { gold: 0, lumber: 0 });
+  assert(rcZero.known && !rcZero.affordable && rcZero.shortWood === 3 && rcZero.shortGold === 5000, 'Zero live resources report exact deficits');
+  var rcExact = env.checkRecipeResources({ wood: 5, gold: 5000 }, { gold: 5000, lumber: 5 });
+  assert(rcExact.known && rcExact.affordable && rcExact.shortWood === 0 && rcExact.shortGold === 0, 'Exact live resources are affordable');
+
+  var resUnits = {
+    b1: { id: 'b1', name: 'Base1', tier: 'common', armor: 0, slow: 0, stun: false, utility: false },
+    b2: { id: 'b2', name: 'Base2', tier: 'common', armor: 0, slow: 0, stun: false, utility: false },
+    leg1: { id: 'leg1', name: 'Legend1', tier: 'legend', armor: 0, slow: 0, stun: false, utility: false },
+    leg2: { id: 'leg2', name: 'Legend2', tier: 'legend', armor: 0, slow: 0, stun: false, utility: false },
+    lim1: { id: 'lim1', name: 'Limited1', tier: 'limited', armor: 0, slow: 0, stun: false, utility: false },
+    tr1: { id: 'tr1', name: 'Trans1', tier: 'transcendent', armor: 0, slow: 0, stun: false, utility: false },
+    free1: { id: 'free1', name: 'FreeUnit', tier: 'special', armor: 0, slow: 0, stun: false, utility: false },
+  };
+  var resRecs = new Map([
+    ['leg1', [{ target: 'leg1', qty: 1, wood: 3, gold: 0, ingredients: [{ id: 'b1', qty: 1 }] }]],
+    ['leg2', [{ target: 'leg2', qty: 1, wood: 3, gold: 0, ingredients: [{ id: 'b2', qty: 1 }] }]],
+    ['lim1', [
+      { target: 'lim1', qty: 1, wood: 0, gold: 10000, ingredients: [] },
+      { target: 'lim1', qty: 1, wood: 5, gold: 5000, ingredients: [{ id: 'leg1', qty: 1 }] },
+    ]],
+    ['tr1', [{ target: 'tr1', qty: 1, wood: 0, gold: 0, ingredients: [{ id: 'leg1', qty: 1 }, { id: 'leg2', qty: 1 }] }]],
+    ['free1', [{ target: 'free1', qty: 1, wood: 0, gold: 0, ingredients: [{ id: 'b1', qty: 1 }] }]],
+  ]);
+  var resEst = env.makeLeafWeightEstimator(resRecs);
+
+  // Transcendent tr1 has wood:0 itself, but needs leg1 (wood 3) + leg2 (wood 3) = 6 total wood
+  var evTrEmpty = env.evaluateTargetCore('tr1', { b1: 1, b2: 1 }, resRecs, resEst, { gold: 0, lumber: 2 });
+  assertEq(evTrEmpty.needWood, 6, 'Recursive needWood sums un-owned Legend sub-steps (3+3=6)');
+  assertEq(evTrEmpty.needGold, 0, 'Recursive needGold is 0 for tr1');
+  assert(!evTrEmpty.totalResCheck.affordable && evTrEmpty.totalResCheck.shortWood === 4, 'Total remaining wood deficit is 4 when lumber=2');
+
+  // Once leg1 is already owned, its wood:3 must NOT be charged again -> needWood drops to 3!
+  var evTrHalf = env.evaluateTargetCore('tr1', { leg1: 1, b2: 1 }, resRecs, resEst, { gold: 0, lumber: 3 });
+  assertEq(evTrHalf.needWood, 3, 'Owned intermediate leg1 skips its wood cost (only leg2=3 left)');
+  assert(evTrHalf.totalResCheck.affordable, 'Total remaining wood covered when lumber=3');
+
+  // Empty 0-ingredient recipe must not beat real unit recipe for lim1
+  var evLimShort = env.evaluateTargetCore('lim1', { leg1: 1 }, resRecs, resEst, { gold: 2000, lumber: 5 });
+  assert(evLimShort.hasUnitIngs && evLimShort.directReady && !evLimShort.readyNow && evLimShort.unitsReadyNeedRes, 'lim1 units ready but short on gold');
+  assertEq(evLimShort.resCheck.shortGold, 3000, 'lim1 shortGold is 3000');
+
+  // Multi-goal plan aggregates remaining wood & gold cleanly
+  var resPlan = env.evaluatePlan(['tr1', 'lim1'], { leg1: 1, b1: 1, b2: 1 }, {
+    units: resUnits,
+    recipesByTarget: resRecs,
+    bannedSet: new Set(),
+    tierRank: function(t){ return rankMap[t] || 0; },
+    estimateWeight: resEst,
+    commonIds: ['b1', 'b2'],
+    resources: { gold: 2000, lumber: 4 },
+  });
+  // tr1 consumes owned leg1 (0 wood) + needs leg2 (3 wood); lim1 then needs leg1 (3 wood) + lim1 itself (5 wood, 5000 gold) -> total 11 wood, 5000 gold
+  assertEq(resPlan.combinedNeedWood, 11, 'Multi-goal combinedNeedWood sums remaining wood across goals');
+  assertEq(resPlan.combinedNeedGold, 5000, 'Multi-goal combinedNeedGold sums remaining gold across goals');
+  assertEq(resPlan.combinedResCheck.shortWood, 7, 'Combined wood deficit is 7');
+  assertEq(resPlan.combinedResCheck.shortGold, 3000, 'Combined gold deficit is 3000');
+
+  // HUD Top-5 prioritizes affordable free1 ahead of resource-short lim1
+  var resEvalMap = new Map([
+    ['lim1', evLimShort],
+    ['free1', env.evaluateTargetCore('free1', { b1: 1 }, resRecs, resEst, { gold: 2000, lumber: 5 })],
+  ]);
+  var hudResTop = env.rankHudTopCraftables(['lim1', 'free1'], resUnits, resEvalMap, new Map(), new Set(), function(t){ return rankMap[t] || 0; });
+  assert(hudResTop.length === 2 && hudResTop[0].u.id === 'free1' && hudResTop[1].u.id === 'lim1', 'HUD Top-5 ranks affordable craft ahead of resource-short craft');
+
+  // 16) Dual-audit regression suite: affordability-first alts, nextStep backtracking consistency,
+  // partial resources, shared goal resources, resource-aware hurt guard, HUD hurt-last, multi-output surplus
+  // A) Partial resource & NaN safety
+  var rcPart = env.checkRecipeResources({ wood: 0, gold: 5000 }, { gold: 0, lumber: null });
+  assert(rcPart.goldKnown && !rcPart.lumberKnown && !rcPart.affordable && rcPart.shortGold === 5000 && rcPart.shortWood === 0, 'Partial gold=0 lumber=null catches gold shortage');
+  var rcNan = env.checkRecipeResources({ wood: 3, gold: 5000 }, { gold: NaN, lumber: 3 });
+  assert(!rcNan.goldKnown && rcNan.lumberKnown && rcNan.affordable && rcNan.shortWood === 0, 'NaN gold ignored safely while lumber=3 works');
+
+  // B) Affordable alternative beats cheaper-by-heuristic unaffordable alternative
+  var altResRecs = new Map([
+    ['T', [
+      { target: 'T', qty: 1, wood: 0, gold: 5000, ingredients: [{ id: 'A', qty: 1 }] },
+      { target: 'T', qty: 1, wood: 1, gold: 0, ingredients: [{ id: 'B', qty: 1 }] },
+    ]],
+  ]);
+  var evAltPick = env.evaluateTargetCore('T', { A: 1, B: 1 }, altResRecs, env.makeLeafWeightEstimator(altResRecs), { gold: 0, lumber: 1 });
+  assert(evAltPick.readyNow && evAltPick.directWood === 1 && evAltPick.directGold === 0, 'Picks affordable 1-wood alt over unaffordable 5000-gold alt');
+
+  // C) Sibling backtracking preserves selected recipe in nextStep (never steals reserved X!)
+  var btUnits = {
+    X: { id: 'X', name: 'X', tier: 'common', armor: 0, slow: 0, stun: false, utility: false },
+    Y: { id: 'Y', name: 'Y', tier: 'common', armor: 0, slow: 0, stun: false, utility: false },
+    A: { id: 'A', name: 'A', tier: 'rare', armor: 0, slow: 0, stun: false, utility: false },
+    G: { id: 'G', name: 'G', tier: 'legend', armor: 0, slow: 0, stun: false, utility: false },
+  };
+  var btRecs = new Map([
+    ['A', [
+      { target: 'A', qty: 1, wood: 0, gold: 0, ingredients: [{ id: 'X', qty: 1 }] },
+      { target: 'A', qty: 1, wood: 2, gold: 0, ingredients: [{ id: 'Y', qty: 1 }] },
+    ]],
+    ['G', [{ target: 'G', qty: 1, wood: 0, gold: 0, ingredients: [{ id: 'A', qty: 1 }, { id: 'X', qty: 1 }] }]],
+  ]);
+  var btPlan = env.evaluatePlan(['G'], { X: 1, Y: 1 }, {
+    units: btUnits,
+    recipesByTarget: btRecs,
+    bannedSet: new Set(),
+    tierRank: function(t){ return rankMap[t] || 0; },
+    estimateWeight: env.makeLeafWeightEstimator(btRecs),
+    commonIds: ['X', 'Y'],
+    resources: { gold: 0, lumber: 1 },
+  });
+  assert(btPlan.goals[0].nextStep && btPlan.goals[0].nextStep.id === 'A', 'nextStep is A');
+  assert(!btPlan.goals[0].nextStep.readyNow && btPlan.goals[0].nextStep.resCheck.shortWood === 1, 'nextStep uses selected alt-2 (wood:2, short 1) instead of stealing reserved X');
+
+  // D) Shared resource exhaustion across two pinned goals + resource-only craft impact guard
+  var sgUnits = {
+    b1: { id: 'b1', name: 'B1', tier: 'common', armor: 0, slow: 0, stun: false, utility: false },
+    b2: { id: 'b2', name: 'B2', tier: 'common', armor: 0, slow: 0, stun: false, utility: false },
+    b3: { id: 'b3', name: 'B3', tier: 'common', armor: 0, slow: 0, stun: false, utility: false },
+    g1: { id: 'g1', name: 'G1', tier: 'legend', armor: 0, slow: 0, stun: false, utility: false },
+    g2: { id: 'g2', name: 'G2', tier: 'legend', armor: 0, slow: 0, stun: false, utility: false },
+    u3: { id: 'u3', name: 'Other', tier: 'legend', armor: 0, slow: 0, stun: false, utility: false },
+  };
+  var sgRecs = new Map([
+    ['g1', [{ target: 'g1', qty: 1, wood: 3, gold: 0, ingredients: [{ id: 'b1', qty: 1 }] }]],
+    ['g2', [{ target: 'g2', qty: 1, wood: 3, gold: 0, ingredients: [{ id: 'b2', qty: 1 }] }]],
+    ['u3', [{ target: 'u3', qty: 1, wood: 3, gold: 0, ingredients: [{ id: 'b3', qty: 1 }] }]],
+  ]);
+  var sgCtx = {
+    units: sgUnits,
+    recipesByTarget: sgRecs,
+    bannedSet: new Set(),
+    tierRank: function(t){ return rankMap[t] || 0; },
+    estimateWeight: env.makeLeafWeightEstimator(sgRecs),
+    commonIds: ['b1', 'b2', 'b3'],
+    resources: { gold: 0, lumber: 3 },
+  };
+  var sgPlan = env.evaluatePlan(['g1', 'g2'], { b1: 1, b2: 1, b3: 1 }, sgCtx);
+  assert(sgPlan.goals[0].readyNow && !sgPlan.goals[1].readyNow, 'Two 3-wood goals with 3 lumber: only Goal #1 is readyNow');
+  assertEq(sgPlan.goals[1].resCheck.shortWood, 3, 'Goal #2 sees 0 remaining lumber after Goal #1 reservation');
+
+  var sgSinglePlan = env.evaluatePlan(['g1'], { b1: 1, b3: 1 }, sgCtx);
+  var resHurt = env.evaluateCraftImpact('u3', sgRecs.get('u3')[0], { b1: 1, b3: 1 }, sgSinglePlan, sgCtx);
+  assert(resHurt && resHurt.kind === 'hurt' && resHurt.reason === 'resource' && resHurt.hurtGoalId === 'g1', 'Unrelated craft spending Goal #1 lumber triggers resource-hurt warning');
+
+  // E) HUD Top-5 MUST rank helpful-but-short goal ABOVE affordable-but-hurting craft
+  var evGoalShort = env.evaluateTargetCore('g1', { b1: 1, b3: 1 }, sgRecs, sgCtx.estimateWeight, { gold: 0, lumber: 2 });
+  var evHurtOk = env.evaluateTargetCore('u3', { b1: 1, b3: 1 }, sgRecs, sgCtx.estimateWeight, { gold: 0, lumber: 3 });
+  var hudSafeOrder = env.rankHudTopCraftables(
+    ['u3', 'g1'],
+    sgUnits,
+    new Map([['g1', evGoalShort], ['u3', evHurtOk]]),
+    new Map([['g1', { kind: 'help', isGoal: true }], ['u3', { kind: 'hurt', reason: 'material', worstDeltaPct: -50 }]]),
+    new Set(),
+    function(t){ return rankMap[t] || 0; },
+  );
+  assert(hudSafeOrder[0].u.id === 'g1' && hudSafeOrder[1].u.id === 'u3', 'HUD Top-5 always sorts goal-hurting crafts last');
+
+  // F) Multi-output surplus shared across two goals without false directReady on Goal #2
+  var moUnits = {
+    X: { id: 'X', name: 'X', tier: 'common', armor: 0, slow: 0, stun: false, utility: false },
+    A: { id: 'A', name: 'A', tier: 'rare', armor: 0, slow: 0, stun: false, utility: false },
+    G: { id: 'G', name: 'G', tier: 'legend', armor: 0, slow: 0, stun: false, utility: false },
+    H: { id: 'H', name: 'H', tier: 'legend', armor: 0, slow: 0, stun: false, utility: false },
+  };
+  var moRecs = new Map([
+    ['A', [{ target: 'A', qty: 2, wood: 1, gold: 0, ingredients: [{ id: 'X', qty: 1 }] }]],
+    ['G', [{ target: 'G', qty: 1, wood: 0, gold: 0, ingredients: [{ id: 'A', qty: 1 }] }]],
+    ['H', [{ target: 'H', qty: 1, wood: 0, gold: 0, ingredients: [{ id: 'A', qty: 1 }] }]],
+  ]);
+  var moPlan = env.evaluatePlan(['G', 'H'], { X: 1 }, {
+    units: moUnits,
+    recipesByTarget: moRecs,
+    bannedSet: new Set(),
+    tierRank: function(t){ return rankMap[t] || 0; },
+    estimateWeight: env.makeLeafWeightEstimator(moRecs),
+    commonIds: ['X'],
+    resources: { gold: 0, lumber: 1 },
+  });
+  assertEq(moPlan.combinedNeedWood, 1, 'Multi-output 2x craft charges wood only once across G and H');
+  assertEq(Object.keys(moPlan.combinedMissing).length, 0, 'Multi-output surplus satisfies H with 0 missing X');
+  assert(!moPlan.goals[1].directReady && moPlan.goals[1].chainReady && moPlan.goals[1].chainAffordable, 'Goal H is chainAffordable via planned surplus, NOT falsely directReady');
+
+  // G) Random-only goal preserves gold cost & chainReady vs chainAffordable distinction
+  var randRecs = new Map([['R0', [{ target: 'R0', qty: 1, wood: 0, gold: 10000, ingredients: [] }]]]);
+  var randPlan = env.evaluatePlan(['R0'], {}, {
+    units: { R0: { id: 'R0', name: 'Rand', tier: 'mythic', armor: 0, slow: 0, stun: false, utility: false } },
+    recipesByTarget: randRecs,
+    bannedSet: new Set(),
+    tierRank: function(t){ return rankMap[t] || 0; },
+    estimateWeight: env.makeLeafWeightEstimator(randRecs),
+    commonIds: [],
+    resources: { gold: 4000, lumber: 0 },
+  });
+  assertEq(randPlan.goals[0].needGold, 10000, 'Random-only goal preserves gold cost');
+  assertEq(randPlan.goals[0].totalResCheck.shortGold, 6000, 'Random-only goal computes exact gold deficit');
+
+  var evChainShort = env.evaluateTargetCore('tr1', { b1: 1, b2: 1 }, resRecs, resEst, { gold: 0, lumber: 2 });
+  assert(evChainShort.chainReady && !evChainShort.chainAffordable && !evChainShort.craftableNow, 'Chain-ready but wood-short is NOT craftableNow');
+
+  return 'OK: 16 planner, HUD, coach, build-library, gold/lumber & 4-language I18N test suites passed';
 }
 EOF

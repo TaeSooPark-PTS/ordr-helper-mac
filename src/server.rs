@@ -922,6 +922,16 @@ fn format_live_json(
     out.push_str(&snap.match_elapsed_sec.to_string());
     out.push_str(r#","matchElapsedPartial":"#);
     out.push_str(if snap.match_elapsed_partial { "true" } else { "false" });
+    out.push_str(r#","gold":"#);
+    match (snap.in_game, snap.gold) {
+        (true, Some(g)) => out.push_str(&g.to_string()),
+        _ => out.push_str("null"),
+    }
+    out.push_str(r#","lumber":"#);
+    match (snap.in_game, snap.lumber) {
+        (true, Some(l)) => out.push_str(&l.to_string()),
+        _ => out.push_str("null"),
+    }
     out.push_str(r#","lang":""#);
     out.push_str(&escape_json(&snap.ui_lang));
     out.push_str(r#"","guardEnabled":"#);
@@ -1105,6 +1115,8 @@ mod tests {
                 pid: 999,
                 local_player_id: 0,
                 match_elapsed_sec: 842,
+                gold: Some(4250),
+                lumber: Some(7),
                 units: [
                     ("300h".to_string(), 2),
                     ("810e".to_string(), 3),
@@ -1201,8 +1213,47 @@ mod tests {
         assert!(r_live.contains(r#""apiVersion":1"#));
         assert!(r_live.contains(r#""inGame":true"#));
         assert!(r_live.contains(r#""matchElapsedSec":842"#));
+        assert!(r_live.contains(r#""gold":4250"#));
+        assert!(r_live.contains(r#""lumber":7"#));
         assert!(r_live.contains(r#""pins":[]"#));
         assert!(r_live.contains(r#""pinsRev":0"#));
+
+        // format_live_json edge cases: independent null/0 and lobby suppression
+        let zero_partial = format_live_json(
+            &Snapshot {
+                attached: true,
+                in_game: true,
+                gold: Some(0),
+                lumber: None,
+                ..Snapshot::default()
+            },
+            "ORDR",
+            "v1",
+            "",
+            &[],
+            0,
+        );
+        assert!(zero_partial.contains(r#""gold":0"#));
+        assert!(zero_partial.contains(r#""lumber":null"#));
+        assert!(crate::json::parse_json(&zero_partial).is_some());
+
+        let lobby = format_live_json(
+            &Snapshot {
+                attached: true,
+                in_game: false,
+                gold: Some(999),
+                lumber: Some(9),
+                ..Snapshot::default()
+            },
+            "ORDR",
+            "v1",
+            "",
+            &[],
+            0,
+        );
+        assert!(lobby.contains(r#""gold":null"#));
+        assert!(lobby.contains(r#""lumber":null"#));
+        assert!(crate::json::parse_json(&lobby).is_some());
 
         // Presets CRUD + TCP-split JSON POST body (requires X-ORDR-Local header)
         let r_pre0 = t.raw(&format!(

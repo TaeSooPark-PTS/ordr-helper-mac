@@ -150,6 +150,19 @@ struct MenubarState {
     offset_line: String,
 }
 
+fn fmt_thousands(n: u32) -> String {
+    let s = n.to_string();
+    let bytes = s.as_bytes();
+    let mut out = String::with_capacity(s.len() + s.len() / 3);
+    for (idx, &b) in bytes.iter().enumerate() {
+        if idx > 0 && (bytes.len() - idx) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(b as char);
+    }
+    out
+}
+
 fn build_menubar_state(
     snap: &Snapshot,
     clears_summary: &str,
@@ -169,6 +182,30 @@ fn build_menubar_state(
     };
 
     let mut extras = Vec::new();
+    // Put critical fatal/memory warnings FIRST so they are never truncated on narrow labels!
+    if snap.attached && snap.wc3_mem_mb >= 5000 {
+        let gb = (snap.wc3_mem_mb as f64) / 1024.0;
+        extras.push(format!(
+            "{} (WC3 {:.1}GB)",
+            tr(lang, "⚠ 페이탈 위험 · 재실행 권장", "⚠ Fatal Risk · Restart WC3", "⚠ フェイタル危険・再起動推奨", "⚠ 崩溃风险 · 建议重启魔兽"),
+            gb
+        ));
+    } else if snap.attached && snap.wc3_mem_mb >= 3800 {
+        let gb = (snap.wc3_mem_mb as f64) / 1024.0;
+        extras.push(format!("{} · WC3 {:.1}GB", tr(lang, "주의", "Warn", "注意", "注意"), gb));
+    }
+    if snap.in_game {
+        let mut res_parts = Vec::new();
+        if let Some(g) = snap.gold {
+            res_parts.push(format!("🪙 {}", fmt_thousands(g)));
+        }
+        if let Some(l) = snap.lumber {
+            res_parts.push(format!("🪵 {}", fmt_thousands(l)));
+        }
+        if !res_parts.is_empty() {
+            extras.push(res_parts.join(" · "));
+        }
+    }
     if !snap.gorosei.is_empty() {
         extras.push(format!("{}: {}", tr(lang, "오로성", "Elders", "五老星", "五老星"), snap.gorosei.join("·")));
     }
@@ -181,20 +218,10 @@ fn build_menubar_state(
     if let Some(ref evo) = snap.evolution_code {
         extras.push(format!("{}: {}", tr(lang, "진화체", "Evo", "進化", "进化"), evo));
     }
-    if snap.attached && snap.wc3_mem_mb > 0 {
+    if snap.attached && snap.wc3_mem_mb > 0 && snap.wc3_mem_mb < 3800 && snap.guard_active {
         let gb = (snap.wc3_mem_mb as f64) / 1024.0;
-        if snap.wc3_mem_mb >= 5000 {
-            extras.push(format!(
-                "{} (WC3 {:.1}GB)",
-                tr(lang, "⚠ 페이탈 위험 · 재실행 권장", "⚠ Fatal Risk · Restart WC3", "⚠ フェイタル危険・再起動推奨", "⚠ 崩溃风险 · 建议重启魔兽"),
-                gb
-            ));
-        } else if snap.wc3_mem_mb >= 3800 {
-            extras.push(format!("{} · WC3 {:.1}GB", tr(lang, "주의", "Warn", "注意", "注意"), gb));
-        } else if snap.guard_active {
-            extras.push(format!("{} · WC3 {:.1}GB", tr(lang, "🛡 끊김방지 ON", "🛡 Guard ON", "🛡 切断防止 ON", "🛡 防断线 ON"), gb));
-        }
-    } else if snap.guard_active {
+        extras.push(format!("{} · WC3 {:.1}GB", tr(lang, "🛡 끊김방지 ON", "🛡 Guard ON", "🛡 切断防止 ON", "🛡 防断线 ON"), gb));
+    } else if snap.guard_active && !(snap.attached && snap.wc3_mem_mb > 0) {
         extras.push(tr(lang, "🛡 절전·끊김방지 활성", "🛡 Anti-Disconnect Active", "🛡 スリープ・切断防止中", "🛡 防休眠防断线已启用").to_string());
     }
     let mut extra_line = if extras.is_empty() {
@@ -573,4 +600,40 @@ fn main() {
 
     SHUTDOWN_REQUESTED.store(true, Ordering::Relaxed);
     drop(server_opt);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menubar_state_formats_resources_independently_and_prioritizes_fatal_warnings() {
+        let mut snap = Snapshot {
+            attached: true,
+            in_game: true,
+            wc3_mem_mb: 5300,
+            gold: Some(12500),
+            lumber: Some(7),
+            guard_active: true,
+            ..Snapshot::default()
+        };
+        let st = build_menubar_state(&snap, "", "rules", None, "srv", "map", 0);
+        // Critical fatal warning must appear BEFORE gold/lumber so narrow labels never truncate it
+        let warn_pos = st.extra_line.find("페이탈 위험").expect("fatal warning");
+        let gold_pos = st.extra_line.find("12,500").expect("formatted gold");
+        assert!(warn_pos < gold_pos, "extra_line: {}", st.extra_line);
+        assert!(st.extra_line.contains("🪵 7"));
+
+        // Partial availability (gold only) still displays gold
+        snap.wc3_mem_mb = 2000;
+        snap.lumber = None;
+        let st_partial = build_menubar_state(&snap, "", "rules", None, "srv", "map", 1);
+        assert!(st_partial.extra_line.contains("🪙 12,500"));
+        assert!(!st_partial.extra_line.contains("🪵"));
+
+        // Out-of-game suppresses gold/lumber
+        snap.in_game = false;
+        let st_lobby = build_menubar_state(&snap, "", "rules", None, "srv", "map", 0);
+        assert!(!st_lobby.extra_line.contains("12,500"));
+    }
 }
