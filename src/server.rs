@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use crate::json::escape_json;
 use crate::map_extract::{is_safe_fourcc, MapCatalog};
+use crate::pins::{parse_pins_segment, PinStore};
 use crate::reader::Snapshot;
 
 pub const DEFAULT_PORT: u16 = 25625;
@@ -40,6 +41,7 @@ impl LocalServer {
         port: u16,
         shared: Arc<RwLock<Snapshot>>,
         catalog: Arc<RwLock<MapCatalog>>,
+        pins: Arc<PinStore>,
         on_postchat: PostChatHandler,
     ) -> Result<Self, String> {
         let listener = TcpListener::bind(("127.0.0.1", port))
@@ -76,11 +78,12 @@ impl LocalServer {
                     let guard = ActiveGuard(Arc::clone(&active));
                     let snap_ref = Arc::clone(&shared);
                     let cat_ref = Arc::clone(&catalog);
+                    let pins_ref = Arc::clone(&pins);
                     let chat_ref = Arc::clone(&on_postchat);
                     // If spawning fails the closure (and `guard`) is dropped, releasing the slot.
                     let _ = thread::Builder::new().name("tmo-http-conn".into()).spawn(move || {
                         let _guard = guard;
-                        handle_client(stream, bound_port, &snap_ref, &cat_ref, &chat_ref);
+                        handle_client(stream, bound_port, &snap_ref, &cat_ref, &pins_ref, &chat_ref);
                     });
                 }
             })
@@ -189,6 +192,7 @@ fn handle_client(
     bound_port: u16,
     shared: &Arc<RwLock<Snapshot>>,
     catalog: &Arc<RwLock<MapCatalog>>,
+    pins: &Arc<PinStore>,
     on_postchat: &PostChatHandler,
 ) {
     let _ = stream.set_nonblocking(false);
@@ -250,7 +254,7 @@ fn handle_client(
         return;
     }
 
-    // Local helper UI: POST /api/postchat/:cmd (requires trusted local origin or X-ORDR-Local header)
+    // Local helper UI mutating POST endpoints (requires trusted local origin AND X-ORDR-Local header)
     if method == "POST" {
         if let Some(raw_cmd) = path.strip_prefix("/api/postchat/") {
             let origin_ok = origin
@@ -268,6 +272,26 @@ fn handle_client(
                 return;
             }
             handle_postchat(&mut stream, &reply_origin, raw_cmd, shared, on_postchat);
+            let _ = stream.shutdown(Shutdown::Both);
+            return;
+        }
+        if path == "/api/pins" || path.starts_with("/api/pins/") {
+            let origin_ok = origin
+                .as_deref()
+                .map(|o| is_local_ui_origin(o, bound_port))
+                .unwrap_or(false);
+            if !origin_ok || !has_local_hdr {
+                write_response(
+                    &mut stream,
+                    "403 Forbidden",
+                    &reply_origin,
+                    r#"{"error":"Local UI origin required"}"#,
+                );
+                let _ = stream.shutdown(Shutdown::Both);
+                return;
+            }
+            let raw_pins = path.strip_prefix("/api/pins/").unwrap_or("");
+            handle_set_pins(&mut stream, &reply_origin, raw_pins, pins);
             let _ = stream.shutdown(Shutdown::Both);
             return;
         }
@@ -344,7 +368,8 @@ fn handle_client(
                 .read()
                 .map(|c| (c.map_label.clone(), c.catalog_version.clone(), c.status_line.clone()))
                 .unwrap_or_default();
-            let body = format_live_json(&snap, &map_label, &map_ver, &map_status);
+            let (cur_pins, pins_rev) = pins.snapshot();
+            let body = format_live_json(&snap, &map_label, &map_ver, &map_status, &cur_pins, pins_rev);
             write_response(&mut stream, "200 OK", &reply_origin, &body);
         }
         ("GET", "/status") => {
@@ -378,6 +403,50 @@ fn handle_client(
         }
     }
     let _ = stream.shutdown(Shutdown::Both);
+}
+
+fn handle_set_pins(
+    stream: &mut TcpStream,
+    reply_origin: &str,
+    raw_pins: &str,
+    pins: &Arc<PinStore>,
+) {
+    match parse_pins_segment(raw_pins) {
+        Ok(parsed) => match pins.set_pins(parsed) {
+            Ok((saved, rev)) => {
+                let mut body = String::with_capacity(96);
+                body.push_str(r#"{"ok":true,"pins":["#);
+                for (idx, id) in saved.iter().enumerate() {
+                    if idx > 0 {
+                        body.push(',');
+                    }
+                    body.push('"');
+                    body.push_str(&escape_json(id));
+                    body.push('"');
+                }
+                body.push_str(r#"],"pinsRev":"#);
+                body.push_str(&rev.to_string());
+                body.push('}');
+                write_response(stream, "200 OK", reply_origin, &body);
+            }
+            Err(_) => {
+                write_response(
+                    stream,
+                    "500 Internal Server Error",
+                    reply_origin,
+                    r#"{"error":"Failed to persist pins"}"#,
+                );
+            }
+        },
+        Err(_) => {
+            write_response(
+                stream,
+                "400 Bad Request",
+                reply_origin,
+                r#"{"error":"Invalid pins"}"#,
+            );
+        }
+    }
 }
 
 fn handle_postchat(
@@ -487,7 +556,14 @@ pub fn format_datas_json(snap: &Snapshot) -> String {
     out
 }
 
-fn format_live_json(snap: &Snapshot, map_label: &str, map_version: &str, map_status: &str) -> String {
+fn format_live_json(
+    snap: &Snapshot,
+    map_label: &str,
+    map_version: &str,
+    map_status: &str,
+    pins: &[String],
+    pins_rev: u64,
+) -> String {
     let mut out = String::with_capacity(384);
     out.push_str(r#"{"attached":"#);
     out.push_str(if snap.attached { "true" } else { "false" });
@@ -556,7 +632,18 @@ fn format_live_json(snap: &Snapshot, map_label: &str, map_version: &str, map_sta
             out.push('"');
         }
     }
-    out.push_str("]}");
+    out.push_str(r#"],"pins":["#);
+    for (idx, p) in pins.iter().enumerate() {
+        if idx > 0 {
+            out.push(',');
+        }
+        out.push('"');
+        out.push_str(&escape_json(p));
+        out.push('"');
+    }
+    out.push_str(r#"],"pinsRev":"#);
+    out.push_str(&pins_rev.to_string());
+    out.push('}');
     out
 }
 
@@ -624,10 +711,25 @@ mod tests {
     struct TestServer {
         srv: LocalServer,
         captured: Arc<Mutex<Vec<String>>>,
+        pins_dir: std::path::PathBuf,
+    }
+
+    impl Drop for TestServer {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.pins_dir);
+        }
     }
 
     impl TestServer {
         fn start() -> Self {
+            static COUNTER: AtomicUsize = AtomicUsize::new(0);
+            let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let pins_dir = std::env::temp_dir().join(format!(
+                "ordr_srv_pins_test_{}_{}",
+                std::process::id(),
+                seq
+            ));
+            let pins = Arc::new(PinStore::new(pins_dir.join("pins.json")));
             let shared = Arc::new(RwLock::new(Snapshot {
                 attached: true,
                 in_game: true,
@@ -653,8 +755,8 @@ mod tests {
                 PostChatOutcome::CopiedOnly
             });
             // Port 0: never collides with a running app or a parallel test.
-            let srv = LocalServer::start(0, shared, catalog, handler).expect("start test server");
-            Self { srv, captured }
+            let srv = LocalServer::start(0, shared, catalog, pins, handler).expect("start test server");
+            Self { srv, captured, pins_dir }
         }
 
         fn raw(&self, req: &str) -> String {
@@ -726,6 +828,35 @@ mod tests {
         let r_live = t.get("/api/live", &host, None);
         assert!(r_live.starts_with("HTTP/1.1 200 OK"));
         assert!(r_live.contains(r#""inGame":true"#));
+        assert!(r_live.contains(r#""pins":[]"#));
+        assert!(r_live.contains(r#""pinsRev":0"#));
+
+        // Local pin sync: save -> reflected in /api/live -> clear
+        let r_pin_set = t.raw(&format!(
+            "POST /api/pins/H0BK,h02P HTTP/1.1\r\nHost: {}\r\nOrigin: http://{}\r\nX-ORDR-Local: 1\r\nContent-Length: 0\r\n\r\n",
+            host, host
+        ));
+        assert!(r_pin_set.starts_with("HTTP/1.1 200 OK"), "{}", r_pin_set);
+        assert!(r_pin_set.contains(r#""pins":["H0BK","h02P"]"#));
+        assert!(r_pin_set.contains(r#""pinsRev":1"#));
+
+        let r_live2 = t.get("/api/live", &host, None);
+        assert!(r_live2.contains(r#""pins":["H0BK","h02P"]"#));
+        assert!(r_live2.contains(r#""pinsRev":1"#));
+
+        let r_pin_bad = t.raw(&format!(
+            "POST /api/pins/H0BK,bad! HTTP/1.1\r\nHost: {}\r\nOrigin: http://{}\r\nX-ORDR-Local: 1\r\nContent-Length: 0\r\n\r\n",
+            host, host
+        ));
+        assert!(r_pin_bad.starts_with("HTTP/1.1 400 Bad Request"), "{}", r_pin_bad);
+
+        let r_pin_clr = t.raw(&format!(
+            "POST /api/pins/ HTTP/1.1\r\nHost: {}\r\nOrigin: http://{}\r\nX-ORDR-Local: 1\r\nContent-Length: 0\r\n\r\n",
+            host, host
+        ));
+        assert!(r_pin_clr.starts_with("HTTP/1.1 200 OK"), "{}", r_pin_clr);
+        assert!(r_pin_clr.contains(r#""pins":[]"#));
+        assert!(r_pin_clr.contains(r#""pinsRev":2"#));
 
         let r_local_chat = t.raw(&format!(
             "POST /api/postchat/%EB%82%A0%EC%94%A8%EB%8A%94%EB%A7%91%EC%9D%8C HTTP/1.1\r\nHost: {}\r\nOrigin: http://{}\r\nX-ORDR-Local: 1\r\nContent-Length: 0\r\n\r\n",
@@ -767,6 +898,17 @@ mod tests {
             host, host
         ));
         assert!(r.starts_with("HTTP/1.1 403 Forbidden"));
+
+        // /api/pins must reject external tmo.gg origin, foreign origin, no-Origin, and missing X-ORDR-Local
+        for req in [
+            format!("POST /api/pins/H0BK HTTP/1.1\r\nHost: {}\r\nOrigin: https://tmo.gg\r\nX-ORDR-Local: 1\r\nContent-Length: 0\r\n\r\n", host),
+            format!("POST /api/pins/H0BK HTTP/1.1\r\nHost: {}\r\nOrigin: https://evil.example\r\nX-ORDR-Local: 1\r\nContent-Length: 0\r\n\r\n", host),
+            format!("POST /api/pins/H0BK HTTP/1.1\r\nHost: {}\r\nX-ORDR-Local: 1\r\nContent-Length: 0\r\n\r\n", host),
+            format!("POST /api/pins/H0BK HTTP/1.1\r\nHost: {}\r\nOrigin: http://{}\r\nContent-Length: 0\r\n\r\n", host, host),
+        ] {
+            let r = t.raw(&req);
+            assert!(r.starts_with("HTTP/1.1 403 Forbidden"), "{}", r);
+        }
 
         assert!(t.captured.lock().unwrap().is_empty());
         t.srv.stop();

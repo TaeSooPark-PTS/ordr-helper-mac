@@ -154,6 +154,312 @@ button { cursor: pointer; background: none; border: none; }
 .stat-chip.warn .v { color: #fbbf24; }
 .stat-chip.ban { border-color: rgba(239,68,68,0.45); background: rgba(239,68,68,0.12); color: #fca5a5; }
 
+/* Goal Rail (v0.6.0 Multi-Goal Build Planner) */
+.goal-rail {
+  background: linear-gradient(180deg, #10192a, #0d1522);
+  border-bottom: 1px solid var(--border);
+  padding: 6px 12px 7px;
+  flex-shrink: 0;
+}
+.goal-rail.hidden { display: none; }
+.goal-rail.collapsed .goal-rail-body { display: none; }
+.goal-rail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.goal-rail.collapsed .goal-rail-head { margin-bottom: 0; }
+.goal-rail-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #7dd3fc;
+}
+.goal-mode-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(56,189,248,0.15);
+  border: 1px solid rgba(56,189,248,0.35);
+  color: #bae6fd;
+}
+.goal-mode-tag.sim {
+  background: rgba(245,158,11,0.16);
+  border-color: rgba(245,158,11,0.45);
+  color: #fde68a;
+}
+.goal-rail-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.goal-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.goal-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: rgba(22, 31, 46, 0.88);
+  border: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.goal-row.achieved {
+  border-color: rgba(34,197,94,0.55);
+  background: rgba(34,197,94,0.10);
+}
+.goal-row.direct {
+  border-color: rgba(34,197,94,0.65);
+  background: linear-gradient(90deg, rgba(34,197,94,0.14), rgba(22,31,46,0.9) 55%);
+}
+.goal-rank {
+  font-size: 11px;
+  font-weight: 800;
+  color: #38bdf8;
+  min-width: 14px;
+  text-align: center;
+}
+.goal-unit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 150px;
+  text-align: left;
+}
+.goal-unit-btn:hover .g-name { color: #7dd3fc; }
+.goal-unit-btn img, .goal-unit-btn .ico-fb {
+  width: 22px; height: 22px; border-radius: 4px; flex-shrink: 0;
+  border: 1.5px solid var(--tc, #475569);
+  font-size: 9px;
+}
+.g-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.goal-prog {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 82px;
+  flex: 0 1 104px;
+}
+.goal-prog .prog-bar { height: 5px; }
+.goal-pct {
+  font-size: 10.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #7dd3fc;
+  min-width: 30px;
+  text-align: right;
+}
+.goal-row.achieved .goal-pct,
+.goal-row.direct .goal-pct { color: #4ade80; }
+.goal-next-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 130px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.next-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px 2px 3px;
+  border-radius: 5px;
+  background: rgba(34,197,94,0.16);
+  border: 1px solid rgba(34,197,94,0.48);
+  color: #bbf7d0;
+  font-size: 10.5px;
+  font-weight: 700;
+  max-width: 100%;
+}
+.next-chip:hover { background: rgba(34,197,94,0.28); color: #fff; }
+.next-chip img, .next-chip .ico-fb { width: 16px; height: 16px; border-radius: 3px; flex-shrink: 0; font-size: 7.5px; }
+.next-chip .nc-lbl { color: #86efac; font-weight: 600; }
+.next-chip .nc-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goal-done-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #4ade80;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(34,197,94,0.16);
+  border: 1px solid rgba(34,197,94,0.45);
+}
+.goal-note-chip {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(245,158,11,0.15);
+  border: 1px solid rgba(245,158,11,0.4);
+  color: #fcd34d;
+  white-space: nowrap;
+}
+.goal-miss-inline {
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.goal-ctrls {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+}
+.goal-ctrl-btn {
+  width: 20px; height: 20px;
+  border-radius: 4px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.goal-ctrl-btn:hover { color: var(--text); border-color: var(--border-hi); background: var(--card-hover); }
+.goal-ctrl-btn.del:hover { color: #fca5a5; border-color: rgba(239,68,68,0.55); }
+.goal-summary-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px dashed rgba(148,163,184,0.18);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.goal-summary-row::-webkit-scrollbar { display: none; }
+.goal-sum-lbl {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.goal-sum-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px 1px 3px;
+  border-radius: 5px;
+  background: rgba(239,68,68,0.11);
+  border: 1px solid rgba(239,68,68,0.34);
+  font-size: 10.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.goal-sum-chip:hover { border-color: rgba(239,68,68,0.7); }
+.goal-sum-chip img, .goal-sum-chip .ico-fb { width: 16px; height: 16px; border-radius: 3px; flex-shrink: 0; font-size: 7.5px; }
+.goal-sum-chip .gq { color: #fca5a5; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* Common tile preservation badge (Priority #1 goal) */
+.c-need {
+  position: absolute;
+  top: -4px; left: -5px;
+  min-width: 17px; height: 16px;
+  padding: 0 3px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.65);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.c-need.miss { background: #dc2626; color: #fff; }
+.c-need.locked { background: #d97706; color: #fff; font-size: 9px; }
+.c-need.surplus { background: #16a34a; color: #fff; }
+
+/* Pin toggle button & Impact badges */
+.pin-btn {
+  font-size: 12px;
+  color: var(--dim);
+  padding: 1px 3px;
+  border-radius: 4px;
+  line-height: 1;
+  opacity: 0.65;
+  transition: opacity .12s, background .12s, transform .08s;
+}
+.pin-btn:hover { opacity: 1; background: rgba(56,189,248,0.16); }
+.pin-btn.on {
+  opacity: 1;
+  color: #38bdf8;
+  background: rgba(56,189,248,0.20);
+  box-shadow: 0 0 0 1px rgba(56,189,248,0.55);
+}
+.attr-mini.goal-help { background: rgba(34,197,94,0.24); color: #86efac; border: 1px solid rgba(34,197,94,0.45); }
+.attr-mini.goal-hurt { background: rgba(239,68,68,0.28); color: #fecaca; border: 1px solid rgba(239,68,68,0.55); }
+
+.craft-btn.warn-craft, .chat-cmd-btn.warn-craft {
+  background: rgba(245,158,11,0.20);
+  border-color: rgba(245,158,11,0.65);
+  color: #fde68a;
+}
+.craft-btn.confirming, .chat-cmd-btn.confirming {
+  background: rgba(239,68,68,0.34);
+  border-color: rgba(239,68,68,0.92);
+  color: #fff;
+  animation: pulse .8s infinite;
+}
+
+/* Detail What-if Team Stat Preview */
+.whatif-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.whatif-cell {
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 6px;
+  text-align: center;
+}
+.whatif-cell.gain { border-color: rgba(34,197,94,0.48); background: rgba(34,197,94,0.08); }
+.whatif-cell.loss { border-color: rgba(239,68,68,0.55); background: rgba(239,68,68,0.10); }
+.whatif-cell .wl { font-size: 10px; color: var(--dim); }
+.whatif-cell .wv { font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.whatif-cell .wd { font-size: 10.5px; font-weight: 800; margin-top: 1px; }
+.whatif-cell.gain .wd { color: #4ade80; }
+.whatif-cell.loss .wd { color: #f87171; }
+.whatif-cell.same .wd { color: var(--dim); font-weight: 600; }
+.whatif-warn {
+  margin-top: 7px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(239,68,68,0.14);
+  border: 1px solid rgba(239,68,68,0.45);
+  color: #fecaca;
+  font-size: 11px;
+  font-weight: 600;
+}
+.whatif-note {
+  margin-top: 5px;
+  font-size: 10px;
+  color: var(--dim);
+}
+
 /* Owned Base Units Dock (흔함 9종 + 보유 상위 유닛) */
 .hand-dock {
   background: var(--bg-2);
@@ -796,6 +1102,9 @@ button { cursor: pointer; background: none; border: none; }
   <!-- Live Team Stats Strip -->
   <div id="statsStrip" class="stats-strip"></div>
 
+  <!-- Goal Rail (v0.6.0 Multi-Goal Build Planner, max 3 goals) -->
+  <div id="goalRail" class="goal-rail hidden"></div>
+
   <!-- Owned Base Units Dock (흔함 9종 + 보유 상위 유닛) -->
   <div id="handDock" class="hand-dock">
     <div class="hand-head">
@@ -843,6 +1152,7 @@ button { cursor: pointer; background: none; border: none; }
       <div class="detail-head">
         <button id="detailClose" class="detail-close">← 목록</button>
         <div id="detailTitle" style="flex:1;min-width:0;font-weight:700;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+        <button id="detailPin" class="pin-btn" style="font-size:15px;" title="목표 고정 (최대 3개)">🎯</button>
         <button id="detailFav" class="fav-btn" style="font-size:16px;" title="즐겨찾기">★</button>
       </div>
       <div id="detailBody" class="detail-body"></div>
@@ -856,6 +1166,7 @@ button { cursor: pointer; background: none; border: none; }
 (() => {
   'use strict';
 
+  // I18N-BEGIN
   const I18N = {
     ko: {
       tiers: { all:'전체', transcendent:'초월', immortal:'불멸', eternal:'영원', limited:'제한', mythic:'신비', altered:'변화', distorted:'왜곡', hidden:'히든', legend:'전설', rare:'희귀', special:'특별', uncommon:'안흔함', common:'흔함', token:'기타' },
@@ -911,6 +1222,36 @@ button { cursor: pointer; background: none; border: none; }
       toastReset: '수동 입력을 초기화했습니다',
       toastNewMap: m => `새 맵 자동 적용됨: ${m}`,
       conds: { UBAN:'중복 불가', KING:'패왕의 길', PICK:'랜덤전용 선택', GREN:'그린블러드', SPEC:'특수 조건', RDUN:'랜덤 조건' },
+      goalTitle: n => `🎯 이번 판 목표 (${n}/3)`,
+      goalClearAll: '모두 해제',
+      goalModeLive: 'LIVE',
+      goalModeSim: '시뮬',
+      goalDone: '보유 완료 ✓',
+      goalMissingMap: '현재 맵에 없음',
+      goalNextLbl: '다음:',
+      goalCraftNow: '바로 조합',
+      goalBlockedBy: (rank, name) => `${rank}순위가 ${name} 사용`,
+      goalCombinedMiss: '📦 합산 부족',
+      goalAllReady: '✓ 모든 목표 재료 보유 완료',
+      goalPinAdd: '목표 고정 (최대 3개)',
+      goalPinRemove: '목표 해제',
+      goalPinnedToast: name => `🎯 목표 추가됨: ${name}`,
+      goalUnpinnedToast: name => `목표 해제됨: ${name}`,
+      goalMaxToast: '목표는 최대 3개까지 고정할 수 있습니다',
+      goalTagMat: '🎯 재료',
+      goalTagTarget: '🎯 목표',
+      goalTagHurt: d => `🎯${d}%`,
+      goalTagConsume: '⚠ 목표소모',
+      goalConfirmBtn: '한번더!',
+      goalConfirmToast: (name, gname) => `⚠ '${name}' 조합 시 목표(${gname}) 재료가 소모됩니다. 2초 안에 한 번 더 클릭하면 실행됩니다.`,
+      goalHurtBanner: gname => `⚠ 이 유닛을 조합하면 고정 목표(${gname})의 재료가 소모됩니다.`,
+      dockTipMiss: n => `1순위 목표에 ${n}기 부족`,
+      dockTipLock: '보유량 전량이 1순위 목표에 예약됨',
+      dockTipSurplus: n => `1순위 목표 유지 후 여유 +${n}기`,
+      whatIfTitle: '📊 조합 후 예상 팀 전력 변화',
+      whatIfSame: '유지',
+      whatIfLossWarn: '⚠ 방깍 또는 이감 담당 유닛이 소모되어 팀 전력이 감소합니다.',
+      whatIfNote: '※ 보유 유닛 기준 예상치입니다 (자원·특수 조건은 게임 내 확인)',
     },
     en: {
       tiers: { all:'All', transcendent:'Transcend', immortal:'Immortal', eternal:'Eternal', limited:'Limited', mythic:'Mythic', altered:'Altered', distorted:'Distorted', hidden:'Hidden', legend:'Legend', rare:'Rare', special:'Special', uncommon:'Uncommon', common:'Common', token:'Other' },
@@ -966,6 +1307,36 @@ button { cursor: pointer; background: none; border: none; }
       toastReset: 'Manual hand cleared',
       toastNewMap: m => `New map auto-loaded: ${m}`,
       conds: { UBAN:'No Duplicates', KING:"King's Path", PICK:'Random Pick', GREN:'Green Blood', SPEC:'Special', RDUN:'Random' },
+      goalTitle: n => `🎯 Match Goals (${n}/3)`,
+      goalClearAll: 'Clear',
+      goalModeLive: 'LIVE',
+      goalModeSim: 'Sim',
+      goalDone: 'Owned ✓',
+      goalMissingMap: 'Not in this map',
+      goalNextLbl: 'Next:',
+      goalCraftNow: 'Craft Now',
+      goalBlockedBy: (rank, name) => `#${rank} uses ${name}`,
+      goalCombinedMiss: '📦 Total Missing',
+      goalAllReady: '✓ All goal materials ready',
+      goalPinAdd: 'Pin Goal (max 3)',
+      goalPinRemove: 'Unpin Goal',
+      goalPinnedToast: name => `🎯 Goal pinned: ${name}`,
+      goalUnpinnedToast: name => `Goal unpinned: ${name}`,
+      goalMaxToast: 'You can pin up to 3 goals',
+      goalTagMat: '🎯 Needed',
+      goalTagTarget: '🎯 Goal',
+      goalTagHurt: d => `🎯${d}%`,
+      goalTagConsume: '⚠ Uses Goal',
+      goalConfirmBtn: 'Confirm!',
+      goalConfirmToast: (name, gname) => `⚠ Crafting '${name}' consumes materials for goal (${gname}). Click again within 2s to proceed.`,
+      goalHurtBanner: gname => `⚠ Crafting this unit consumes materials reserved for goal (${gname}).`,
+      dockTipMiss: n => `Need ${n} more for Goal #1`,
+      dockTipLock: 'All owned copies reserved for Goal #1',
+      dockTipSurplus: n => `+${n} spare beyond Goal #1`,
+      whatIfTitle: '📊 Team Stat Preview After Craft',
+      whatIfSame: 'Same',
+      whatIfLossWarn: '⚠ Consumes a key armor-shred or slow unit, reducing team stats.',
+      whatIfNote: '※ Estimated from owned units (verify resources/conditions in-game)',
     },
     ja: {
       tiers: { all:'すべて', transcendent:'超越', immortal:'不滅', eternal:'永遠', limited:'制限', mythic:'神秘', altered:'変化', distorted:'歪曲', hidden:'ヒドゥン', legend:'伝説', rare:'レア', special:'スペシャル', uncommon:'アンコモン', common:'コモン', token:'その他' },
@@ -1021,6 +1392,36 @@ button { cursor: pointer; background: none; border: none; }
       toastReset: '手動入力をリセットしました',
       toastNewMap: m => `新マップを自動適用: ${m}`,
       conds: { UBAN:'重複不可', KING:'覇王の道', PICK:'ランダム選択', GREN:'グリーンブラッド', SPEC:'特殊条件', RDUN:'ランダム条件' },
+      goalTitle: n => `🎯 今試合の目標 (${n}/3)`,
+      goalClearAll: 'すべて解除',
+      goalModeLive: 'LIVE',
+      goalModeSim: '練習',
+      goalDone: '所持完了 ✓',
+      goalMissingMap: 'このマップに無し',
+      goalNextLbl: '次:',
+      goalCraftNow: '即合成OK',
+      goalBlockedBy: (rank, name) => `${rank}位が${name}を使用`,
+      goalCombinedMiss: '📦 合計不足',
+      goalAllReady: '✓ 全目標の素材が揃いました',
+      goalPinAdd: '目標に固定 (最大3つ)',
+      goalPinRemove: '目標解除',
+      goalPinnedToast: name => `🎯 目標に追加: ${name}`,
+      goalUnpinnedToast: name => `目標を解除: ${name}`,
+      goalMaxToast: '目標は最大3つまで固定できます',
+      goalTagMat: '🎯 目標素材',
+      goalTagTarget: '🎯 目標',
+      goalTagHurt: d => `🎯${d}%`,
+      goalTagConsume: '⚠ 目標消費',
+      goalConfirmBtn: 'もう一度!',
+      goalConfirmToast: (name, gname) => `⚠ 「${name}」を合成すると目標(${gname})の素材を消費します。2秒以内にもう一度クリックで実行。`,
+      goalHurtBanner: gname => `⚠ この合成を行うと固定目標(${gname})の素材が消費されます。`,
+      dockTipMiss: n => `第1目標にあと${n}体不足`,
+      dockTipLock: '所持分すべてが第1目標に予約済',
+      dockTipSurplus: n => `第1目標分を除き余裕 +${n}体`,
+      whatIfTitle: '📊 合成後の予想戦力変化',
+      whatIfSame: '変化なし',
+      whatIfLossWarn: '⚠ 防御減または減速ユニットが消費され戦力が低下します。',
+      whatIfNote: '※ 所持ユニット基準の試算です（資源・条件はゲーム内で確認）',
     },
     zh: {
       tiers: { all:'全部', transcendent:'超越', immortal:'不朽', eternal:'永恒', limited:'限定', mythic:'神秘', altered:'变化', distorted:'扭曲', hidden:'隐藏', legend:'传说', rare:'稀有', special:'特别', uncommon:'罕见', common:'普通', token:'其他' },
@@ -1076,8 +1477,39 @@ button { cursor: pointer; background: none; border: none; }
       toastReset: '已重置手动模拟',
       toastNewMap: m => `已自动加载新地图: ${m}`,
       conds: { UBAN:'不可重复', KING:'霸王之路', PICK:'随机专属', GREN:'绿血', SPEC:'特殊条件', RDUN:'随机条件' },
+      goalTitle: n => `🎯 本局目标 (${n}/3)`,
+      goalClearAll: '清空',
+      goalModeLive: 'LIVE',
+      goalModeSim: '模拟',
+      goalDone: '已拥有 ✓',
+      goalMissingMap: '当前地图无此单位',
+      goalNextLbl: '下一步:',
+      goalCraftNow: '立即可合',
+      goalBlockedBy: (rank, name) => `目标${rank}已占用 ${name}`,
+      goalCombinedMiss: '📦 总计缺少',
+      goalAllReady: '✓ 全部目标材料已集齐',
+      goalPinAdd: '设为目标（最多3个）',
+      goalPinRemove: '取消目标',
+      goalPinnedToast: name => `🎯 已添加目标: ${name}`,
+      goalUnpinnedToast: name => `已取消目标: ${name}`,
+      goalMaxToast: '最多可同时固定 3 个目标',
+      goalTagMat: '🎯 目标材料',
+      goalTagTarget: '🎯 目标',
+      goalTagHurt: d => `🎯${d}%`,
+      goalTagConsume: '⚠ 消耗目标',
+      goalConfirmBtn: '再次点击!',
+      goalConfirmToast: (name, gname) => `⚠ 合成「${name}」会消耗目标(${gname})的材料，请在2秒内再次点击确认。`,
+      goalHurtBanner: gname => `⚠ 合成此单位将会消耗固定目标(${gname})的预留材料。`,
+      dockTipMiss: n => `目标1还缺少 ${n} 个`,
+      dockTipLock: '持有数量已全部预留给目标1',
+      dockTipSurplus: n => `满足目标1后富余 +${n} 个`,
+      whatIfTitle: '📊 合成后预计团队属性变化',
+      whatIfSame: '不变',
+      whatIfLossWarn: '⚠ 将消耗减甲或减速主力单位，导致团队属性下降。',
+      whatIfNote: '※ 基于当前持有单位估算（资源与特殊条件请以游戏内为准）',
     },
   };
+  // I18N-END
 
   function detectBrowserLang() {
     const raw = (navigator.language || 'ko').toLowerCase();
@@ -1193,10 +1625,22 @@ button { cursor: pointer; background: none; border: none; }
     mapVersion: '',
     mapLabel: '',
     mapStatus: '',
+    pins: [],
+    pinsRev: 0,
   };
 
   let simMode = false;
   let manualUnits = {};
+  let serverPins = [];
+  let serverPinsRev = -1;
+  let pinsSaveInFlight = 0;
+  let simPins = null; // non-null only while simulating during an active LIVE game
+  let goalRailCollapsed = false;
+  let pendingConfirm = null; // { unitId, cmd, expiresAt }
+  let pendingConfirmTimer = null;
+  let lastConfirmGuardKey = '';
+  let lastPlanResult = null;
+  let lastImpactMap = new Map();
   let activeTier = 'all';
   let activeAttrs = new Set();
   let searchQuery = '';
@@ -1220,6 +1664,7 @@ button { cursor: pointer; background: none; border: none; }
   const $modeBtn = document.getElementById('modeBtn');
   const $resetBtn = document.getElementById('resetBtn');
   const $statsStrip = document.getElementById('statsStrip');
+  const $goalRail = document.getElementById('goalRail');
   const $handDock = document.getElementById('handDock');
   const $handTitleLabel = document.getElementById('handTitleLabel');
   const $handHint = document.getElementById('handHint');
@@ -1237,9 +1682,94 @@ button { cursor: pointer; background: none; border: none; }
   const $detailPane = document.getElementById('detailPane');
   const $detailClose = document.getElementById('detailClose');
   const $detailTitle = document.getElementById('detailTitle');
+  const $detailPin = document.getElementById('detailPin');
   const $detailFav = document.getElementById('detailFav');
   const $detailBody = document.getElementById('detailBody');
   const $toast = document.getElementById('toast');
+
+  function isSimulatingDuringLive() {
+    return !!(liveState.inGame && simMode);
+  }
+
+  function getActivePins() {
+    if (isSimulatingDuringLive() && Array.isArray(simPins)) return simPins;
+    return serverPins;
+  }
+
+  function clearPendingConfirm(rerender = false) {
+    if (pendingConfirmTimer) {
+      clearTimeout(pendingConfirmTimer);
+      pendingConfirmTimer = null;
+    }
+    if (pendingConfirm) {
+      pendingConfirm = null;
+      if (rerender) renderAll(true);
+    }
+  }
+
+  async function persistPins(nextPins) {
+    const clean = [];
+    for (const id of nextPins) {
+      if (typeof id === 'string' && !clean.includes(id) && clean.length < 3) clean.push(id);
+    }
+    clearPendingConfirm(false);
+    if (isSimulatingDuringLive()) {
+      simPins = clean;
+      renderAll(true);
+      return;
+    }
+    serverPins = clean;
+    pinsSaveInFlight++;
+    renderAll(true);
+    try {
+      const seg = clean.length > 0 ? clean.map(encodeURIComponent).join(',') : '';
+      const resp = await fetch('/api/pins/' + seg, {
+        method: 'POST',
+        headers: { 'X-ORDR-Local': '1' },
+      });
+      const data = await resp.json();
+      if (data && data.ok && Array.isArray(data.pins)) {
+        if (typeof data.pinsRev === 'number' && data.pinsRev >= serverPinsRev) {
+          serverPinsRev = data.pinsRev;
+          serverPins = data.pins.slice(0, 3);
+        }
+      }
+    } catch (_) {
+    } finally {
+      pinsSaveInFlight = Math.max(0, pinsSaveInFlight - 1);
+      renderAll(true);
+    }
+  }
+
+  function togglePin(uid) {
+    const cur = getActivePins().slice();
+    const idx = cur.indexOf(uid);
+    const u = catalog && catalog.units ? catalog.units[uid] : null;
+    const uname = u ? u.name : uid;
+    if (idx >= 0) {
+      cur.splice(idx, 1);
+      persistPins(cur);
+      showToast(L().goalUnpinnedToast(uname));
+      return;
+    }
+    if (cur.length >= 3) {
+      showToast(L().goalMaxToast);
+      return;
+    }
+    cur.push(uid);
+    persistPins(cur);
+    showToast(L().goalPinnedToast(uname));
+  }
+
+  function promotePin(uid) {
+    const cur = getActivePins().slice();
+    const idx = cur.indexOf(uid);
+    if (idx <= 0) return;
+    const tmp = cur[idx - 1];
+    cur[idx - 1] = cur[idx];
+    cur[idx] = tmp;
+    persistPins(cur);
+  }
 
   function showToast(msg) {
     $toast.textContent = msg;
@@ -1277,13 +1807,93 @@ button { cursor: pointer; background: none; border: none; }
     return s;
   }
 
-  // Recursive Recipe Solver (prevents double-counting shared owned materials)
-  function evaluateRecipe(recipe, baseInv) {
-    const avail = Object.assign({}, baseInv);
+  // PLANNER-BEGIN
+  // Pure, DOM-free recipe solver, multi-goal planner, impact guard & team stat preview.
+  function computeTeamStats(unitsMap, inv) {
+    let totalOwned = 0;
+    let totalArmor = 0;
+    let maxSlow = 0;
+    let stunCount = 0;
+    let utilCount = 0;
+    const seenArmor = new Set();
+
+    for (const [uid, cnt] of Object.entries(inv || {})) {
+      if (cnt <= 0) continue;
+      totalOwned += cnt;
+      const u = unitsMap[uid];
+      if (!u) continue;
+      if (u.armor > 0 && !seenArmor.has(uid)) {
+        seenArmor.add(uid);
+        totalArmor += u.armor;
+      }
+      if (u.slow > maxSlow) maxSlow = u.slow;
+      if (u.stun) stunCount += 1;
+      if (u.utility) utilCount += 1;
+    }
+    return { totalOwned, totalArmor, maxSlow, stunCount, utilCount };
+  }
+
+  function simulateCraft(baseInv, recipe) {
+    const next = Object.assign({}, baseInv || {});
+    if (!recipe || !recipe.ingredients || recipe.ingredients.length === 0) return next;
+    for (const ing of recipe.ingredients) {
+      const rem = Math.max(0, (next[ing.id] || 0) - ing.qty);
+      if (rem === 0) delete next[ing.id];
+      else next[ing.id] = rem;
+    }
+    const produced = Math.max(1, recipe.qty || 1);
+    next[recipe.target] = (next[recipe.target] || 0) + produced;
+    return next;
+  }
+
+  function computeCraftStatDelta(recipe, baseInv, unitsMap) {
+    const before = computeTeamStats(unitsMap, baseInv);
+    const after = computeTeamStats(unitsMap, simulateCraft(baseInv, recipe));
+    const dArmor = after.totalArmor - before.totalArmor;
+    const dSlow = after.maxSlow - before.maxSlow;
+    const dStun = after.stunCount - before.stunCount;
+    return {
+      before,
+      after,
+      dArmor,
+      dSlow,
+      dStun,
+      hasChange: dArmor !== 0 || dSlow !== 0 || dStun !== 0,
+      hasLoss: dArmor < 0 || dSlow < 0,
+    };
+  }
+
+  function makeLeafWeightEstimator(recMap) {
+    const memo = new Map();
+    function estimate(uid, visited) {
+      if (memo.has(uid)) return memo.get(uid);
+      if (visited.has(uid)) return 1;
+      const recs = recMap.get(uid);
+      if (!recs || recs.length === 0) {
+        memo.set(uid, 1);
+        return 1;
+      }
+      visited.add(uid);
+      const r0 = recs[0];
+      let sum = 0;
+      for (const ing of (r0.ingredients || [])) {
+        sum += estimate(ing.id, visited) * ing.qty;
+      }
+      const outQty = Math.max(1, r0.qty || 1);
+      const w = Math.max(1, Math.ceil(sum / outQty));
+      memo.set(uid, w);
+      return w;
+    }
+    return estimate;
+  }
+
+  // Recursive Recipe Solver (prevents double-counting shared owned materials, returns leftover)
+  function evaluateRecipeCore(recipe, baseInv, recMap, estimateWeight) {
+    const avail = Object.assign({}, baseInv || {});
     const missingLeaves = {};
 
     // Check immediate direct craft readiness (all direct ingredients already owned)
-    const directCheckAvail = Object.assign({}, baseInv);
+    const directCheckAvail = Object.assign({}, baseInv || {});
     let directReady = recipe.ingredients.length > 0;
     for (const ing of recipe.ingredients) {
       const have = directCheckAvail[ing.id] || 0;
@@ -1296,12 +1906,12 @@ button { cursor: pointer; background: none; border: none; }
 
     function resolveNode(uid, needQty, visited) {
       const haveDirect = Math.min(needQty, avail[uid] || 0);
-      if (haveDirect > 0) avail[uid] = (avail[uid] || 0) - haveDirect;
+      if (haveDirect > 0) avail[uid] = Math.max(0, (avail[uid] || 0) - haveDirect);
       const rem = needQty - haveDirect;
 
-      const subRecipes = recipesByTarget.get(uid);
+      const subRecipes = recMap.get(uid);
       if (rem === 0) {
-        const weight = estimateLeafWeight(uid, new Set());
+        const weight = estimateWeight(uid, new Set());
         return {
           id: uid,
           need: needQty,
@@ -1328,18 +1938,19 @@ button { cursor: pointer; background: none; border: none; }
 
       const nextVisited = new Set(visited);
       nextVisited.add(uid);
-      // Use primary recipe for sub-nodes
       const r = subRecipes[0];
+      const outQty = Math.max(1, r.qty || 1);
+      const craftsNeeded = Math.ceil(rem / outQty);
       const children = [];
       let totalLeaf = 0;
       let satLeaf = 0;
       if (haveDirect > 0) {
-        const w = estimateLeafWeight(uid, new Set());
+        const w = estimateWeight(uid, new Set());
         totalLeaf += w * haveDirect;
         satLeaf += w * haveDirect;
       }
       for (const ing of r.ingredients) {
-        const ch = resolveNode(ing.id, ing.qty * rem, nextVisited);
+        const ch = resolveNode(ing.id, ing.qty * craftsNeeded, nextVisited);
         children.push(ch);
         totalLeaf += ch.totalLeaf;
         satLeaf += ch.satLeaf;
@@ -1383,34 +1994,16 @@ button { cursor: pointer; background: none; border: none; }
       missingLeaves,
       missingTotal,
       children,
+      leftover: avail,
     };
   }
 
-  const leafWeightMemo = new Map();
-  function estimateLeafWeight(uid, visited) {
-    if (leafWeightMemo.has(uid)) return leafWeightMemo.get(uid);
-    if (visited.has(uid)) return 1;
-    const recs = recipesByTarget.get(uid);
-    if (!recs || recs.length === 0) {
-      leafWeightMemo.set(uid, 1);
-      return 1;
-    }
-    visited.add(uid);
-    let sum = 0;
-    for (const ing of recs[0].ingredients) {
-      sum += estimateLeafWeight(ing.id, visited) * ing.qty;
-    }
-    const w = Math.max(1, sum);
-    leafWeightMemo.set(uid, w);
-    return w;
-  }
-
-  function evaluateTarget(uid, inv) {
-    const recs = recipesByTarget.get(uid);
+  function evaluateTargetCore(uid, inv, recMap, estimateWeight) {
+    const recs = recMap.get(uid);
     if (!recs || recs.length === 0) return null;
     let best = null;
     for (const r of recs) {
-      const ev = evaluateRecipe(r, inv);
+      const ev = evaluateRecipeCore(r, inv, recMap, estimateWeight);
       if (!best
         || (ev.directReady && !best.directReady)
         || (ev.directReady === best.directReady && ev.pct > best.pct)
@@ -1421,12 +2014,337 @@ button { cursor: pointer; background: none; border: none; }
     return best;
   }
 
+  function isIngredientOfUnit(candidateId, rootId, recMap, visited) {
+    if (visited.has(rootId)) return false;
+    visited.add(rootId);
+    const recs = recMap.get(rootId);
+    if (!recs) return false;
+    for (const r of recs) {
+      for (const ing of (r.ingredients || [])) {
+        if (ing.id === candidateId) return true;
+        if (isIngredientOfUnit(candidateId, ing.id, recMap, visited)) return true;
+      }
+    }
+    return false;
+  }
+
+  function collectMissingTreeIds(nodes, outSet) {
+    for (const n of (nodes || [])) {
+      if (n.status !== 'ok') {
+        outSet.add(n.id);
+        if (n.children && n.children.length > 0) {
+          collectMissingTreeIds(n.children, outSet);
+        }
+      }
+    }
+  }
+
+  function evaluatePlan(pins, baseInv, ctx) {
+    const units = ctx.units || {};
+    const recMap = ctx.recipesByTarget;
+    const bannedSet = ctx.bannedSet || new Set();
+    const tierRank = ctx.tierRank || (() => 0);
+    const estimateWeight = ctx.estimateWeight || makeLeafWeightEstimator(recMap);
+    const commonIdsList = ctx.commonIds || [];
+
+    const cleanPins = [];
+    for (const id of (pins || [])) {
+      if (typeof id === 'string' && !cleanPins.includes(id) && cleanPins.length < 3) {
+        cleanPins.push(id);
+      }
+    }
+
+    let sharedAvail = Object.assign({}, baseInv || {});
+    const goals = [];
+    const combinedMissing = {};
+    const claimedNonCommon = new Map(); // unitId -> { byIndex, byGoalId }
+    const neededByGoal = new Map(); // unitId -> lowest goalIndex
+
+    for (let idx = 0; idx < cleanPins.length; idx++) {
+      const goalId = cleanPins[idx];
+      const u = units[goalId];
+      if (!u) {
+        goals.push({
+          id: goalId,
+          index: idx,
+          missingFromMap: true,
+          achieved: false,
+          pct: 0,
+          directReady: false,
+          chainReady: false,
+          missingLeaves: {},
+          missingTotal: 0,
+          nextStep: null,
+          blockedBy: null,
+          ev: null,
+          beforeAvail: Object.assign({}, sharedAvail),
+          afterAvail: Object.assign({}, sharedAvail),
+        });
+        continue;
+      }
+
+      const beforeAvail = Object.assign({}, sharedAvail);
+
+      // Edge case: goal unit itself is already owned -> mark achieved!
+      // Reserve 1 copy unless another pinned goal needs this unit as an ingredient.
+      if ((sharedAvail[goalId] || 0) > 0) {
+        let neededElsewhere = false;
+        for (let j = 0; j < cleanPins.length; j++) {
+          if (j === idx) continue;
+          if (isIngredientOfUnit(goalId, cleanPins[j], recMap, new Set())) {
+            neededElsewhere = true;
+            break;
+          }
+        }
+        if (!neededElsewhere) {
+          sharedAvail[goalId] = Math.max(0, (sharedAvail[goalId] || 0) - 1);
+          if (u.tier !== 'common' && !claimedNonCommon.has(goalId)) {
+            claimedNonCommon.set(goalId, { byIndex: idx, byGoalId: goalId });
+          }
+        }
+        goals.push({
+          id: goalId,
+          index: idx,
+          missingFromMap: false,
+          achieved: true,
+          pct: 100,
+          directReady: false,
+          chainReady: true,
+          missingLeaves: {},
+          missingTotal: 0,
+          nextStep: null,
+          blockedBy: null,
+          ev: evaluateTargetCore(goalId, beforeAvail, recMap, estimateWeight),
+          beforeAvail,
+          afterAvail: Object.assign({}, sharedAvail),
+        });
+        continue;
+      }
+
+      const ev = evaluateTargetCore(goalId, sharedAvail, recMap, estimateWeight);
+      if (!ev || !ev.hasUnitIngs) {
+        goals.push({
+          id: goalId,
+          index: idx,
+          missingFromMap: false,
+          achieved: false,
+          pct: 0,
+          directReady: false,
+          chainReady: false,
+          missingLeaves: {},
+          missingTotal: 0,
+          nextStep: null,
+          blockedBy: null,
+          ev,
+          beforeAvail,
+          afterAvail: Object.assign({}, sharedAvail),
+        });
+        continue;
+      }
+
+      const afterAvail = Object.assign({}, ev.leftover);
+      for (const k of Object.keys(afterAvail)) {
+        if (afterAvail[k] < 0) afterAvail[k] = 0;
+      }
+      sharedAvail = afterAvail;
+
+      // Record non-common owned units consumed by this goal
+      for (const [uid, prevCnt] of Object.entries(beforeAvail)) {
+        const nowCnt = afterAvail[uid] || 0;
+        if (prevCnt > nowCnt) {
+          const cu = units[uid];
+          if (cu && cu.tier !== 'common' && !claimedNonCommon.has(uid)) {
+            claimedNonCommon.set(uid, { byIndex: idx, byGoalId: goalId });
+          }
+        }
+      }
+
+      // Check if an earlier priority goal claimed a non-common owned unit this goal wanted
+      let blockedBy = null;
+      if (idx > 0) {
+        const indepEv = evaluateTargetCore(goalId, baseInv, recMap, estimateWeight);
+        if (indepEv && indepEv.missingTotal < ev.missingTotal) {
+          for (const [uid, claim] of claimedNonCommon.entries()) {
+            if (claim.byIndex >= idx) continue;
+            const indepUsed = (baseInv[uid] || 0) - (indepEv.leftover[uid] || 0);
+            const seqUsed = (beforeAvail[uid] || 0) - (afterAvail[uid] || 0);
+            if (indepUsed > seqUsed) {
+              blockedBy = { byIndex: claim.byIndex, unitId: uid };
+              break;
+            }
+          }
+        }
+      }
+
+      // Track unit IDs needed by this goal (for green '🎯 재료' card badges)
+      if (!neededByGoal.has(goalId)) neededByGoal.set(goalId, idx);
+      const missingNodeIds = new Set();
+      collectMissingTreeIds(ev.children, missingNodeIds);
+      for (const nid of missingNodeIds) {
+        if (!neededByGoal.has(nid)) neededByGoal.set(nid, idx);
+      }
+
+      // Find best immediate "Next Step" craftable within this goal's allocated beforeAvail
+      let nextStep = null;
+      if (ev.directReady && !bannedSet.has(goalId)) {
+        nextStep = { id: goalId, isGoal: true };
+      } else {
+        const candidates = [];
+        for (const nid of missingNodeIds) {
+          if (bannedSet.has(nid)) continue;
+          const subEv = evaluateTargetCore(nid, beforeAvail, recMap, estimateWeight);
+          if (subEv && subEv.directReady) {
+            candidates.push(nid);
+          }
+        }
+        if (candidates.length > 0) {
+          candidates.sort((a, b) => {
+            const ra = tierRank(units[a] ? units[a].tier : '');
+            const rb = tierRank(units[b] ? units[b].tier : '');
+            if (ra !== rb) return rb - ra;
+            const wa = estimateWeight(a, new Set());
+            const wb = estimateWeight(b, new Set());
+            if (wa !== wb) return wb - wa;
+            return a.localeCompare(b);
+          });
+          nextStep = { id: candidates[0], isGoal: false };
+        }
+      }
+
+      for (const [mid, qty] of Object.entries(ev.missingLeaves)) {
+        if (qty > 0) combinedMissing[mid] = (combinedMissing[mid] || 0) + qty;
+      }
+
+      goals.push({
+        id: goalId,
+        index: idx,
+        missingFromMap: false,
+        achieved: false,
+        pct: ev.pct,
+        directReady: ev.directReady,
+        chainReady: ev.chainReady,
+        missingLeaves: ev.missingLeaves,
+        missingTotal: ev.missingTotal,
+        nextStep,
+        blockedBy,
+        ev,
+        beforeAvail,
+        afterAvail,
+      });
+    }
+
+    // Priority #1 active goal common-dock preservation badges (zero clutter on unused commons)
+    const primaryGoal = goals.find(g => !g.missingFromMap && !g.achieved && g.ev && g.ev.hasUnitIngs) || null;
+    const primaryCommonStatus = {};
+    if (primaryGoal) {
+      const pBefore = primaryGoal.beforeAvail;
+      const pAfter = primaryGoal.afterAvail;
+      for (const cid of commonIdsList) {
+        const have = pBefore[cid] || 0;
+        const left = pAfter[cid] || 0;
+        const used = Math.max(0, have - left);
+        const miss = primaryGoal.missingLeaves[cid] || 0;
+        if (miss > 0) {
+          primaryCommonStatus[cid] = { state: 'miss', qty: miss };
+        } else if (used > 0 && left === 0) {
+          primaryCommonStatus[cid] = { state: 'locked', qty: used };
+        } else if (used > 0 && left > 0) {
+          primaryCommonStatus[cid] = { state: 'surplus', qty: left };
+        }
+      }
+    }
+
+    return {
+      pins: cleanPins,
+      goals,
+      combinedMissing,
+      leftover: sharedAvail,
+      primaryGoal,
+      primaryCommonStatus,
+      neededByGoal,
+    };
+  }
+
+  function evaluateCraftImpact(unitId, recipe, baseInv, plan, ctx) {
+    if (!plan || !plan.pins || plan.pins.length === 0) return null;
+    if (!recipe || !recipe.ingredients || recipe.ingredients.length === 0) return null;
+
+    const afterInv = simulateCraft(baseInv, recipe);
+    const afterPlan = evaluatePlan(plan.pins, afterInv, ctx);
+
+    let worstDeltaPct = 0;
+    let worstMissingInc = 0;
+    let hurtGoalId = null;
+    let hurtGoalIdx = -1;
+
+    for (let i = 0; i < plan.goals.length; i++) {
+      const b = plan.goals[i];
+      const a = afterPlan.goals[i];
+      if (!b || !a || b.missingFromMap) continue;
+      if (b.achieved && !a.achieved) {
+        const dp = a.pct - 100;
+        if (hurtGoalIdx === -1 || dp < worstDeltaPct) {
+          worstDeltaPct = dp;
+          worstMissingInc = Math.max(1, a.missingTotal);
+          hurtGoalId = b.id;
+          hurtGoalIdx = i;
+        }
+        continue;
+      }
+      if (b.achieved) continue;
+      const dp = a.pct - b.pct;
+      const dm = a.missingTotal - b.missingTotal;
+      if (dp < 0 || (dp === 0 && dm > 0)) {
+        if (hurtGoalIdx === -1 || dp < worstDeltaPct || (dp === worstDeltaPct && dm > worstMissingInc)) {
+          worstDeltaPct = dp;
+          worstMissingInc = dm;
+          hurtGoalId = b.id;
+          hurtGoalIdx = i;
+        }
+      }
+    }
+
+    if (hurtGoalIdx >= 0) {
+      return {
+        kind: 'hurt',
+        worstDeltaPct,
+        worstMissingInc,
+        hurtGoalId,
+        hurtGoalIdx,
+      };
+    }
+
+    if (plan.neededByGoal && plan.neededByGoal.has(unitId)) {
+      const gIdx = plan.neededByGoal.get(unitId);
+      const isGoal = plan.pins.includes(unitId);
+      return { kind: 'help', goalIdx: gIdx, isGoal };
+    }
+    return null;
+  }
+  // PLANNER-END
+
+  let estimateLeafWeight = () => 1;
+
+  function evaluateTarget(uid, inv) {
+    return evaluateTargetCore(uid, inv, recipesByTarget, estimateLeafWeight);
+  }
+
+  function makePlannerCtx(bannedSet) {
+    return {
+      units: catalog ? (catalog.units || {}) : {},
+      recipesByTarget,
+      bannedSet,
+      tierRank: t => (TIER_META[t] || TIER_META.token).rank,
+      estimateWeight: estimateLeafWeight,
+      commonIds,
+    };
+  }
+
   // Indexing loaded catalog
   function indexCatalog(cat) {
     catalog = cat;
     recipesByTarget = new Map();
     memIdToUnitId = new Map();
-    leafWeightMemo.clear();
     searchIndex = new Map();
 
     for (const u of Object.values(cat.units || {})) {
@@ -1447,6 +2365,7 @@ button { cursor: pointer; background: none; border: none; }
       if (!recipesByTarget.has(r.target)) recipesByTarget.set(r.target, []);
       recipesByTarget.get(r.target).push(r);
     }
+    estimateLeafWeight = makeLeafWeightEstimator(recipesByTarget);
 
     // Order the 9 iconic Common units in standard ORDR order (루피, 조로, 나미, 우솝, 상디, 쵸파, 버기, 총병, 칼병)
     const commonOrder = ['h003','h002','h001','h007','h004','h008','h005','h009','h006'];
@@ -1459,6 +2378,34 @@ button { cursor: pointer; background: none; border: none; }
     }
 
     targetIds = [...recipesByTarget.keys()].filter(id => cat.units[id]);
+  }
+
+  // Unified craft click entry point (2-second safety re-confirm if crafting hurts a pinned goal)
+  function isConfirmingCraft(unitId, cmd) {
+    return !!(
+      pendingConfirm
+      && pendingConfirm.unitId === unitId
+      && pendingConfirm.cmd === cmd
+      && Date.now() < pendingConfirm.expiresAt
+    );
+  }
+
+  function handleCraftClick(unitId, cmd) {
+    const impact = unitId ? lastImpactMap.get(unitId) : null;
+    if (impact && impact.kind === 'hurt') {
+      if (!isConfirmingCraft(unitId, cmd)) {
+        clearPendingConfirm(false);
+        pendingConfirm = { unitId, cmd, expiresAt: Date.now() + 2200 };
+        pendingConfirmTimer = setTimeout(() => clearPendingConfirm(true), 2250);
+        const u = catalog && catalog.units ? catalog.units[unitId] : null;
+        const gu = catalog && catalog.units ? catalog.units[impact.hurtGoalId] : null;
+        showToast(L().goalConfirmToast(u ? u.name : cmd, gu ? gu.name : impact.hurtGoalId));
+        renderAll(true);
+        return;
+      }
+      clearPendingConfirm(true);
+    }
+    sendCraftCommand(cmd);
   }
 
   // Post chat command to local Rust server (same-origin POST + X-ORDR-Local header)
@@ -1527,26 +2474,8 @@ button { cursor: pointer; background: none; border: none; }
       return;
     }
     const t = L();
-    let totalOwned = 0;
-    let totalArmor = 0;
-    let maxSlow = 0;
-    let stunCount = 0;
-    let utilCount = 0;
-    const seenArmor = new Set();
-
-    for (const [uid, cnt] of Object.entries(inv)) {
-      if (cnt <= 0) continue;
-      totalOwned += cnt;
-      const u = catalog.units[uid];
-      if (!u) continue;
-      if (u.armor > 0 && !seenArmor.has(uid)) {
-        seenArmor.add(uid);
-        totalArmor += u.armor;
-      }
-      if (u.slow > maxSlow) maxSlow = u.slow;
-      if (u.stun) stunCount += 1;
-      if (u.utility) utilCount += 1;
-    }
+    const st = computeTeamStats(catalog.units || {}, inv);
+    const { totalOwned, totalArmor, maxSlow, stunCount, utilCount } = st;
 
     const armorCls = totalArmor >= 90 ? 'good' : totalArmor >= 40 ? 'warn' : '';
     const slowCls = maxSlow >= 40 ? 'good' : maxSlow >= 20 ? 'warn' : '';
@@ -1580,19 +2509,174 @@ button { cursor: pointer; background: none; border: none; }
     $statsStrip.innerHTML = html;
   }
 
-  function renderHandDock(inv) {
-    if (!catalog || !catalog.ready) return;
+  const RANK_GLYPHS = ['①', '②', '③'];
+
+  function renderGoalRail(plan) {
+    if (!catalog || !catalog.ready || !plan || plan.goals.length === 0) {
+      $goalRail.classList.add('hidden');
+      $goalRail.innerHTML = '';
+      return;
+    }
+    const t = L();
     const ver = catalog.version;
+    $goalRail.classList.remove('hidden');
+    $goalRail.classList.toggle('collapsed', goalRailCollapsed);
+
+    const modeCls = isLiveControlled() ? '' : 'sim';
+    const modeTxt = isLiveControlled() ? t.goalModeLive : t.goalModeSim;
+
+    const rowsHtml = plan.goals.map((g, i) => {
+      const rankGlyph = RANK_GLYPHS[i] || `${i + 1}`;
+      const upBtn = i > 0 ? `<button class="goal-ctrl-btn" data-pin-up="${esc(g.id)}" title="↑">↑</button>` : '';
+      const delBtn = `<button class="goal-ctrl-btn del" data-pin-del="${esc(g.id)}" title="${esc(t.goalPinRemove)}">×</button>`;
+
+      if (g.missingFromMap) {
+        return `
+          <div class="goal-row">
+            <span class="goal-rank">${rankGlyph}</span>
+            <span class="g-name" style="color:var(--muted);">${esc(g.id)}</span>
+            <span class="goal-note-chip">${esc(t.goalMissingMap)}</span>
+            <div class="goal-ctrls">${upBtn}${delBtn}</div>
+          </div>`;
+      }
+
+      const u = catalog.units[g.id];
+      const tm = TIER_META[u.tier] || TIER_META.token;
+      const rowCls = 'goal-row' + (g.achieved ? ' achieved' : g.directReady ? ' direct' : '');
+
+      let actionHtml = '';
+      if (g.achieved) {
+        actionHtml = `<span class="goal-done-badge">${esc(t.goalDone)}</span>`;
+      } else {
+        const parts = [];
+        if (g.nextStep && catalog.units[g.nextStep.id]) {
+          const nu = catalog.units[g.nextStep.id];
+          const nChat = (nu.chat && nu.chat.length > 0) ? nu.chat[0] : '';
+          const nLbl = g.nextStep.isGoal ? t.goalCraftNow : t.goalNextLbl;
+          parts.push(`
+            <button class="next-chip" data-jump="${esc(nu.id)}" title="${esc(nu.fullName)}">
+              ${iconHtml(nu, ver)}
+              <span class="nc-lbl">${esc(nLbl)}</span>
+              <span class="nc-nm">${esc(nu.name)}</span>
+            </button>`);
+          if (nChat) {
+            const confirming = isConfirmingCraft(nu.id, nChat);
+            const btnTxt = confirming ? t.goalConfirmBtn : '⚒';
+            parts.push(`<button class="craft-btn ${confirming ? 'confirming' : ''}" data-craft="${esc(nChat)}" data-craft-uid="${esc(nu.id)}" title="${esc(nChat)}">${esc(btnTxt)}</button>`);
+          }
+        } else {
+          const missList = Object.entries(g.missingLeaves)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 3)
+            .map(([mid, q]) => {
+              const mu = catalog.units[mid];
+              const mnm = mu ? mu.name.replace('몽키.D.', '').replace('롤로노아 ', '').replace('토니토니 ', '').replace('해군 ', '') : mid;
+              return `${mnm}×${q}`;
+            });
+          if (missList.length > 0) {
+            parts.push(`<span class="goal-miss-inline">${esc(missList.join(' · '))}</span>`);
+          }
+        }
+        if (g.blockedBy && catalog.units[g.blockedBy.unitId]) {
+          const bu = catalog.units[g.blockedBy.unitId];
+          parts.push(`<span class="goal-note-chip">${esc(t.goalBlockedBy(g.blockedBy.byIndex + 1, bu.name))}</span>`);
+        }
+        if (g.ev && g.ev.recipe) {
+          const r = g.ev.recipe;
+          if (r.wood > 0) parts.push(`<span class="goal-note-chip">🪵${r.wood}</span>`);
+          if (r.gold > 0) parts.push(`<span class="goal-note-chip">🪙${r.gold.toLocaleString()}</span>`);
+          for (const c of (r.conditions || []).slice(0, 1)) {
+            const cLabel = (t.conds && t.conds[c.tag]) ? t.conds[c.tag] : c.label;
+            parts.push(`<span class="goal-note-chip">${esc(cLabel)}</span>`);
+          }
+        }
+        actionHtml = parts.join('');
+      }
+
+      return `
+        <div class="${rowCls}" style="--tc:${tm.color}">
+          <span class="goal-rank">${rankGlyph}</span>
+          <button class="goal-unit-btn" data-jump="${esc(u.id)}" title="${esc(u.fullName)}">
+            ${iconHtml(u, ver)}
+            <span class="g-name">${esc(u.name)}</span>
+          </button>
+          <div class="goal-prog">
+            <div class="prog-bar"><div class="prog-fill" style="width:${g.pct}%;background:${g.achieved || g.directReady ? '#22c55e' : tm.color}"></div></div>
+            <span class="goal-pct">${g.pct}%</span>
+          </div>
+          <div class="goal-next-wrap">${actionHtml}</div>
+          <div class="goal-ctrls">${upBtn}${delBtn}</div>
+        </div>`;
+    }).join('');
+
+    const combEntries = Object.entries(plan.combinedMissing).sort((a, b) => b[1] - a[1]);
+    let summaryHtml = '';
+    if (combEntries.length > 0) {
+      summaryHtml = `
+        <div class="goal-summary-row">
+          <span class="goal-sum-lbl">${esc(t.goalCombinedMiss)}</span>
+          ${combEntries.map(([mid, qty]) => {
+            const mu = catalog.units[mid];
+            if (!mu) return '';
+            const shortNm = mu.name.replace('몽키.D.', '').replace('롤로노아 ', '').replace('토니토니 ', '').replace('해군 ', '');
+            return `<button class="goal-sum-chip" data-jump="${esc(mid)}" title="${esc(mu.fullName)}">${iconHtml(mu, ver)}<span>${esc(shortNm)}</span><span class="gq">×${qty}</span></button>`;
+          }).join('')}
+        </div>`;
+    } else if (plan.goals.some(g => !g.missingFromMap)) {
+      summaryHtml = `
+        <div class="goal-summary-row">
+          <span class="goal-sum-lbl" style="color:#4ade80;">${esc(t.goalAllReady)}</span>
+        </div>`;
+    }
+
+    $goalRail.innerHTML = `
+      <div class="goal-rail-head">
+        <div class="goal-rail-title">
+          <span>${esc(t.goalTitle(plan.goals.length))}</span>
+          <span class="goal-mode-tag ${modeCls}">${esc(modeTxt)}</span>
+        </div>
+        <div class="goal-rail-actions">
+          <button class="hdr-btn" data-goal-clear="1" style="padding:2px 7px;font-size:10.5px;">${esc(t.goalClearAll)}</button>
+          <button class="hdr-btn" data-goal-toggle="1" style="padding:2px 7px;font-size:10.5px;">${esc(goalRailCollapsed ? t.expand : t.collapse)}</button>
+        </div>
+      </div>
+      <div class="goal-rail-body">
+        <div class="goal-rows">${rowsHtml}</div>
+        ${summaryHtml}
+      </div>`;
+  }
+
+  function renderHandDock(inv, plan) {
+    if (!catalog || !catalog.ready) return;
+    const t = L();
+    const ver = catalog.version;
+    const pStatus = (plan && plan.primaryCommonStatus) ? plan.primaryCommonStatus : {};
     $commonRow.innerHTML = commonIds.map(id => {
       const u = catalog.units[id];
       const cnt = inv[id] || 0;
       const shortNm = u.name
         .replace('몽키.D.', '').replace('롤로노아 ', '').replace('토니토니 ', '')
         .replace('해군 ', '');
+      const st = pStatus[id];
+      let needBadge = '';
+      let extraTip = '';
+      if (st) {
+        if (st.state === 'miss') {
+          needBadge = `<span class="c-need miss">−${st.qty}</span>`;
+          extraTip = ` · ${t.dockTipMiss(st.qty)}`;
+        } else if (st.state === 'locked') {
+          needBadge = `<span class="c-need locked">🔒</span>`;
+          extraTip = ` · ${t.dockTipLock}`;
+        } else if (st.state === 'surplus') {
+          needBadge = `<span class="c-need surplus">+${st.qty}</span>`;
+          extraTip = ` · ${t.dockTipSurplus(st.qty)}`;
+        }
+      }
       return `
-        <div class="c-tile ${cnt > 0 ? 'has' : ''}" data-cid="${esc(id)}" title="${esc(u.name)} (보유 ${cnt})">
+        <div class="c-tile ${cnt > 0 ? 'has' : ''}" data-cid="${esc(id)}" title="${esc(u.name)} (${t.owned} ${cnt}${extraTip})">
           <div class="ico-wrap">
             ${iconHtml(u, ver)}
+            ${needBadge}
             <span class="cnt">${cnt}</span>
           </div>
           <span class="nm">${esc(shortNm)}</span>
@@ -1671,7 +2755,7 @@ button { cursor: pointer; background: none; border: none; }
     return true;
   }
 
-  function renderGrid(inv, bannedSet, evalMap) {
+  function renderGrid(inv, bannedSet, evalMap, impactMap) {
     const t = L();
     if (!catalog || !catalog.ready) {
       $unitGrid.innerHTML = `<div class="empty-state"><h3>${t.emptyMapTitle}</h3><p>${esc(t.emptyMapBody)}</p></div>`;
@@ -1681,6 +2765,8 @@ button { cursor: pointer; background: none; border: none; }
     }
 
     const ver = catalog.version;
+    const activePins = getActivePins();
+    const pinnedSet = new Set(activePins);
     const rows = [];
     let totalDirect = 0;
     let totalChain = 0;
@@ -1735,6 +2821,7 @@ button { cursor: pointer; background: none; border: none; }
 
     $unitGrid.innerHTML = rows.map(({ u, ev, owned, banned }) => {
       const tm = TIER_META[u.tier] || TIER_META.token;
+      const impact = impactMap ? impactMap.get(u.id) : null;
       const cls = [
         'u-card',
         selectedUnitId === u.id ? 'selected' : '',
@@ -1743,6 +2830,12 @@ button { cursor: pointer; background: none; border: none; }
       ].filter(Boolean).join(' ');
 
       const tags = [];
+      if (impact && impact.kind === 'hurt') {
+        const hurtTxt = impact.worstDeltaPct < 0 ? t.goalTagHurt(impact.worstDeltaPct) : t.goalTagConsume;
+        tags.push(`<span class="attr-mini goal-hurt">${esc(hurtTxt)}</span>`);
+      } else if (impact && impact.kind === 'help') {
+        tags.push(`<span class="attr-mini goal-help">${esc(impact.isGoal ? t.goalTagTarget : t.goalTagMat)}</span>`);
+      }
       if (banned) tags.push(`<span class="attr-mini ban">${t.tagBan}</span>`);
       if (MAC_DESYNC_WARN_IDS.has(u.id)) tags.push(`<span class="attr-mini ban">${t.tagDesync}</span>`);
       if (u.dmgType === 'magic') tags.push(`<span class="attr-mini mag">${t.tagMag}</span>`);
@@ -1762,8 +2855,17 @@ button { cursor: pointer; background: none; border: none; }
             : `${ev.pct}%`;
 
       const primaryChat = (u.chat && u.chat.length > 0) ? u.chat[0] : '';
+      const isHurt = !!(impact && impact.kind === 'hurt');
+      const isConf = primaryChat && isConfirmingCraft(u.id, primaryChat);
+      const craftCls = 'craft-btn' + (isConf ? ' confirming' : isHurt ? ' warn-craft' : '');
+      const craftLbl = isConf ? t.goalConfirmBtn : '⚒';
       const craftBtn = primaryChat
-        ? `<button class="craft-btn" data-craft="${esc(primaryChat)}" title="${esc(primaryChat)}">⚒</button>`
+        ? `<button class="${craftCls}" data-craft="${esc(primaryChat)}" data-craft-uid="${esc(u.id)}" title="${esc(primaryChat)}">${esc(craftLbl)}</button>`
+        : '';
+
+      const isPinned = pinnedSet.has(u.id);
+      const pinBtn = ev.hasUnitIngs
+        ? `<button class="pin-btn ${isPinned ? 'on' : ''}" data-pin="${esc(u.id)}" title="${esc(isPinned ? t.goalPinRemove : t.goalPinAdd)}">🎯</button>`
         : '';
 
       return `
@@ -1776,6 +2878,7 @@ button { cursor: pointer; background: none; border: none; }
             <div class="u-info">
               <div class="u-name-row">
                 <span class="u-name" title="${esc(u.fullName)}">${esc(u.name)}</span>
+                ${pinBtn}
                 <button class="fav-btn ${favorites.has(u.id) ? 'on' : ''}" data-fav="${esc(u.id)}">★</button>
               </div>
               <div class="u-sub">
@@ -1820,7 +2923,7 @@ button { cursor: pointer; background: none; border: none; }
     }).join('');
   }
 
-  function renderDetail(inv, evalMap) {
+  function renderDetail(inv, evalMap, impactMap) {
     if (!selectedUnitId || !catalog || !catalog.units[selectedUnitId]) {
       $detailPane.classList.add('hidden');
       return;
@@ -1832,9 +2935,15 @@ button { cursor: pointer; background: none; border: none; }
     const ver = catalog.version;
     const owned = inv[u.id] || 0;
     const ev = evalMap.get(u.id);
+    const impact = impactMap ? impactMap.get(u.id) : null;
+    const canPin = !!(ev && ev.hasUnitIngs);
+    const isPinned = getActivePins().includes(u.id);
 
     $detailTitle.innerHTML = `<span class="tier-tag" style="--tc:${tm.color};margin-right:6px;">${esc(tierLabel(u.tier))}</span>${esc(u.name)}`;
     $detailFav.classList.toggle('on', favorites.has(u.id));
+    $detailPin.style.display = canPin ? '' : 'none';
+    $detailPin.classList.toggle('on', isPinned);
+    $detailPin.title = isPinned ? t.goalPinRemove : t.goalPinAdd;
 
     const dps = u.cd > 0 ? Math.round(u.dmg / u.cd).toLocaleString() : '-';
     const simHtml = !isLiveControlled() ? `
@@ -1864,13 +2973,50 @@ button { cursor: pointer; background: none; border: none; }
       </div>`;
 
     if (u.chat && u.chat.length > 0) {
+      const isHurt = !!(impact && impact.kind === 'hurt');
       html += `
         <div class="d-section">
           <div class="d-sec-title"><span>${t.chatTitle}</span></div>
           <div class="chat-bar">
-            ${u.chat.map(c => `<button class="chat-cmd-btn" data-craft="${esc(c)}">⚒ ${esc(c)}</button>`).join('')}
+            ${u.chat.map(c => {
+              const isConf = isConfirmingCraft(u.id, c);
+              const cls = 'chat-cmd-btn' + (isConf ? ' confirming' : isHurt ? ' warn-craft' : '');
+              const lbl = isConf ? `⚠ ${t.goalConfirmBtn}` : `⚒ ${c}`;
+              return `<button class="${cls}" data-craft="${esc(c)}" data-craft-uid="${esc(u.id)}">${esc(lbl)}</button>`;
+            }).join('')}
           </div>
         </div>`;
+    }
+
+    // What-if Team Stat Preview & Goal Impact warning (for directly craftable recipes)
+    if (ev && ev.directReady && ev.hasUnitIngs) {
+      const delta = computeCraftStatDelta(ev.recipe, inv, catalog.units || {});
+      const isHurt = !!(impact && impact.kind === 'hurt');
+      if (delta.hasChange || isHurt) {
+        const fmtCell = (label, beforeVal, afterVal, diff, suf) => {
+          const cls = diff > 0 ? 'gain' : diff < 0 ? 'loss' : 'same';
+          const dTxt = diff > 0 ? `▲${diff}${suf}` : diff < 0 ? `▼${Math.abs(diff)}${suf}` : t.whatIfSame;
+          return `
+            <div class="whatif-cell ${cls}">
+              <div class="wl">${esc(label)}</div>
+              <div class="wv">${beforeVal}${suf} → ${afterVal}${suf}</div>
+              <div class="wd">${esc(dTxt)}</div>
+            </div>`;
+        };
+        const hurtUnit = isHurt && catalog.units[impact.hurtGoalId] ? catalog.units[impact.hurtGoalId].name : '';
+        html += `
+          <div class="d-section">
+            <div class="d-sec-title"><span>${esc(t.whatIfTitle)}</span></div>
+            <div class="whatif-grid">
+              ${fmtCell(t.armorSum, delta.before.totalArmor, delta.after.totalArmor, delta.dArmor, '')}
+              ${fmtCell(t.maxSlow, delta.before.maxSlow, delta.after.maxSlow, delta.dSlow, '%')}
+              ${fmtCell(t.stun, delta.before.stunCount, delta.after.stunCount, delta.dStun, '')}
+            </div>
+            ${delta.hasLoss ? `<div class="whatif-warn">${esc(t.whatIfLossWarn)}</div>` : ''}
+            ${isHurt ? `<div class="whatif-warn">${esc(t.goalHurtBanner(hurtUnit || impact.hurtGoalId))}</div>` : ''}
+            <div class="whatif-note">${esc(t.whatIfNote)}</div>
+          </div>`;
+      }
     }
 
     if (ev) {
@@ -1940,30 +3086,61 @@ button { cursor: pointer; background: none; border: none; }
   function renderAll(force = false) {
     const inv = getActiveInventory();
     const bannedSet = getBannedSet();
+    const activePins = getActivePins();
+    const guardKey = JSON.stringify([catalog ? catalog.version : '', inv, activePins]);
+    if (guardKey !== lastConfirmGuardKey) {
+      lastConfirmGuardKey = guardKey;
+      clearPendingConfirm(false);
+    }
+    const confKey = pendingConfirm && Date.now() < pendingConfirm.expiresAt
+      ? `${pendingConfirm.unitId}:${pendingConfirm.cmd}`
+      : '';
     const sig = JSON.stringify([
       activeLang(), langPref,
       catalog ? catalog.version : '',
       liveState.inGame, liveState.attached, liveState.ownedTotal,
       liveState.guardEnabled, liveState.guardActive, liveState.wc3MemMb, liveState.wc3HdWarning,
       liveState.gorosei, liveState.banned,
-      simMode, inv, activeTier, [...activeAttrs], searchQuery, sortBy, selectedUnitId, [...favorites],
+      simMode, inv, activePins, goalRailCollapsed, confKey,
+      activeTier, [...activeAttrs], searchQuery, sortBy, selectedUnitId, [...favorites],
     ]);
     if (!force && sig === lastRenderSig) return;
     lastRenderSig = sig;
 
     renderHeader();
     renderStats(inv, bannedSet);
-    renderHandDock(inv);
 
     const evalMap = new Map();
+    const impactMap = new Map();
+    let plan = null;
     if (catalog && catalog.ready) {
       for (const id of targetIds) {
         evalMap.set(id, evaluateTarget(id, inv));
       }
+      if (activePins.length > 0) {
+        const ctx = makePlannerCtx(bannedSet);
+        plan = evaluatePlan(activePins, inv, ctx);
+        for (const id of targetIds) {
+          const ev = evalMap.get(id);
+          if (ev && ev.directReady && ev.hasUnitIngs) {
+            const imp = evaluateCraftImpact(id, ev.recipe, inv, plan, ctx);
+            if (imp) impactMap.set(id, imp);
+          }
+        }
+      }
+      lastPlanResult = plan;
+      lastImpactMap = impactMap;
+      renderGoalRail(plan);
+      renderHandDock(inv, plan);
       renderFilterBars(evalMap);
+    } else {
+      lastPlanResult = null;
+      lastImpactMap = impactMap;
+      renderGoalRail(null);
+      renderHandDock(inv, null);
     }
-    renderGrid(inv, bannedSet, evalMap);
-    renderDetail(inv, evalMap);
+    renderGrid(inv, bannedSet, evalMap, impactMap);
+    renderDetail(inv, evalMap, impactMap);
   }
 
   // Event wiring
@@ -1975,16 +3152,57 @@ button { cursor: pointer; background: none; border: none; }
 
   $modeBtn.addEventListener('click', () => {
     simMode = !simMode;
-    if (simMode && Object.keys(manualUnits).length === 0) {
-      // Seed simulation from current live board for convenience!
-      const liveInv = {};
-      for (const [memCode, cnt] of Object.entries(liveState.units || {})) {
-        const uid = memIdToUnitId.get(memCode);
-        if (uid && cnt > 0) liveInv[uid] = (liveInv[uid] || 0) + cnt;
+    if (simMode) {
+      if (Object.keys(manualUnits).length === 0) {
+        // Seed simulation from current live board for convenience!
+        const liveInv = {};
+        for (const [memCode, cnt] of Object.entries(liveState.units || {})) {
+          const uid = memIdToUnitId.get(memCode);
+          if (uid && cnt > 0) liveInv[uid] = (liveInv[uid] || 0) + cnt;
+        }
+        manualUnits = liveInv;
       }
-      manualUnits = liveInv;
+      simPins = serverPins.slice();
+    } else {
+      simPins = null;
     }
     renderAll(true);
+  });
+
+  $goalRail.addEventListener('click', e => {
+    const toggle = e.target.closest('[data-goal-toggle]');
+    if (toggle) {
+      goalRailCollapsed = !goalRailCollapsed;
+      renderAll(true);
+      return;
+    }
+    const clr = e.target.closest('[data-goal-clear]');
+    if (clr) {
+      persistPins([]);
+      return;
+    }
+    const up = e.target.closest('[data-pin-up]');
+    if (up) {
+      promotePin(up.dataset.pinUp);
+      return;
+    }
+    const del = e.target.closest('[data-pin-del]');
+    if (del) {
+      togglePin(del.dataset.pinDel);
+      return;
+    }
+    const craft = e.target.closest('[data-craft]');
+    if (craft) {
+      e.stopPropagation();
+      handleCraftClick(craft.dataset.craftUid || '', craft.dataset.craft);
+      return;
+    }
+    const jump = e.target.closest('[data-jump]');
+    if (jump) {
+      selectedUnitId = jump.dataset.jump;
+      renderAll(true);
+      $detailBody.scrollTop = 0;
+    }
   });
 
   $resetBtn.addEventListener('click', () => {
@@ -2073,7 +3291,13 @@ button { cursor: pointer; background: none; border: none; }
     const craft = e.target.closest('[data-craft]');
     if (craft) {
       e.stopPropagation();
-      sendCraftCommand(craft.dataset.craft);
+      handleCraftClick(craft.dataset.craftUid || '', craft.dataset.craft);
+      return;
+    }
+    const pin = e.target.closest('[data-pin]');
+    if (pin) {
+      e.stopPropagation();
+      togglePin(pin.dataset.pin);
       return;
     }
     const fav = e.target.closest('[data-fav]');
@@ -2097,6 +3321,10 @@ button { cursor: pointer; background: none; border: none; }
     selectedUnitId = null;
     renderAll(true);
   });
+  $detailPin.addEventListener('click', () => {
+    if (!selectedUnitId) return;
+    togglePin(selectedUnitId);
+  });
   $detailFav.addEventListener('click', () => {
     if (!selectedUnitId) return;
     if (favorites.has(selectedUnitId)) favorites.delete(selectedUnitId);
@@ -2106,7 +3334,7 @@ button { cursor: pointer; background: none; border: none; }
   });
   $detailBody.addEventListener('click', e => {
     const craft = e.target.closest('[data-craft]');
-    if (craft) { sendCraftCommand(craft.dataset.craft); return; }
+    if (craft) { handleCraftClick(craft.dataset.craftUid || selectedUnitId || '', craft.dataset.craft); return; }
     const inc = e.target.closest('[data-sim-inc]');
     if (inc) { adjustManual(inc.dataset.simInc, 1); return; }
     const dec = e.target.closest('[data-sim-dec]');
@@ -2148,7 +3376,18 @@ button { cursor: pointer; background: none; border: none; }
       const resp = await fetch('/api/live', { cache: 'no-store' });
       const data = await resp.json();
       if (data) {
+        const wasInGame = liveState.inGame;
         liveState = data;
+        if (wasInGame && !data.inGame) {
+          simPins = null;
+        }
+        if (pinsSaveInFlight === 0 && Array.isArray(data.pins)) {
+          const rev = typeof data.pinsRev === 'number' ? data.pinsRev : 0;
+          if (rev > serverPinsRev) {
+            serverPinsRev = rev;
+            serverPins = data.pins.slice(0, 3);
+          }
+        }
         if (data.mapVersion && data.mapVersion !== lastCatalogVersion) {
           await loadCatalog();
         } else {

@@ -1,6 +1,7 @@
 mod clears;
 mod json;
 mod map_extract;
+mod pins;
 mod reader;
 mod rules;
 mod scanner;
@@ -343,6 +344,7 @@ fn main() {
     CURRENT_LANG.store(if (0..=3).contains(&init_lang) { init_lang as u8 } else { 0 }, Ordering::Relaxed);
     let shared = Arc::new(RwLock::new(Snapshot::default()));
     let shared_catalog = Arc::new(RwLock::new(MapCatalog::default()));
+    let shared_pins = Arc::new(pins::PinStore::new_default());
     let _ = SHARED_SNAP.set(Arc::clone(&shared));
 
     let postchat_handler = Arc::new(move |snap: &Snapshot, cmd: &str| -> PostChatOutcome {
@@ -370,6 +372,7 @@ fn main() {
         DEFAULT_PORT,
         Arc::clone(&shared),
         Arc::clone(&shared_catalog),
+        Arc::clone(&shared_pins),
         postchat_handler,
     ) {
         Ok(srv) => {

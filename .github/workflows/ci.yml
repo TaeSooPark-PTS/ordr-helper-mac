@@ -35,6 +35,9 @@ jobs:
       - name: Test native history window and CSV
         run: sh tests/history.sh
 
+      - name: Test goal planner logic and 4-language I18N
+        run: sh tests/planner.sh
+
       - name: Bundle app
         run: UNIVERSAL=1 sh bundle.sh "$RUNNER_TEMP/ordr_helper_mac.app"
 
