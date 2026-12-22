@@ -7,9 +7,9 @@
 
 # ordr_helper_mac — Warcraft III ORDR Helper for macOS
 
-An ultra-lightweight macOS helper for **Warcraft III One Piece Random Defense (ORDR)**. With no website or login required, it automatically reads your live units and shows **craftable units, multi-goal build order, missing materials, and team stat changes** right over your game.
+An ultra-lightweight macOS helper for **Warcraft III One Piece Random Defense (ORDR)**. With no website or login required, it automatically reads your live units, **gold, and lumber** to show **affordable crafts, multi-goal build order, missing materials & resource costs, and team stat changes** right over your game.
 
-> ⬇️ **[Download ordr_helper_mac v0.7.0 for macOS (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.7.0/ordr_helper_mac.zip)** · [View Release Notes (v0.7.0)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.7.0)  
+> ⬇️ **[Download ordr_helper_mac v0.8.0 for macOS (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.8.0/ordr_helper_mac.zip)** · [View Release Notes (v0.8.0)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.8.0)  
 > macOS 14+ · Supports all Apple Silicon (M-series) & Intel Macs · Auto-switches Korean / English / Japanese / Simplified Chinese
 
 ![Live Multi-Goal Build Planner](docs/screenshots/helper-planner.png)
@@ -19,7 +19,7 @@ An ultra-lightweight macOS helper for **Warcraft III One Piece Random Defense (O
 ## 💡 Why use ordr_helper_mac?
 
 - **🌐 Standalone + Auto New-Map Support** — Automatically reads units, recipes, and icons straight from your Warcraft III Maps folder. When newer `ORDR` map versions come out, it updates automatically with zero app updates needed.
-- **🎯 Up to 3 Pinned Goals & Zero Wasted Materials** — Pin up to 3 target units to see the **best next craft**, deduplicated **shared missing basics**, and **protected starter counts (`🔒`, `−N`, `+N`)**. Accidental goal-breaking crafts trigger a red warning (`🎯−X%`) and a 2-second confirmation guard.
+- **🎯 Up to 3 Pinned Goals + Live Gold & Lumber Checks** — Pin up to 3 target units to see the **best next craft**, deduplicated **missing basics & total wood/gold costs**, and **protected starter counts (`🔒`, `−N`, `+N`)**. Live **gold & lumber** are matched against every unit's recipe cost so you instantly know what's truly craftable now, and crafts that break a goal's materials or resources trigger a red warning and 2-second confirmation.
 - **🪟 Compact In-Game HUD Overlay** — Press **`⌥⌘G`** to float a compact panel showing your 3 goals and **Top 5 craftables right now**, with full keyboard navigation so your battlefield stays unobstructed.
 - **🛡 Real-Time Stat Alerts, Anti-Disconnect & Clear Tracker** — Warns you immediately if crafting drops your armor shred or slow, blocks Mac sleep/disconnects during matches, monitors high memory usage before crashes, and saves clear history automatically.
 
@@ -28,7 +28,7 @@ An ultra-lightweight macOS helper for **Warcraft III One Piece Random Defense (O
 ## ⚡ 1-Minute Install & Quick Start
 
 ### 1. Download & Install
-1. **[Download ordr_helper_mac.zip (v0.7.0)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.7.0/ordr_helper_mac.zip)** and unzip it.
+1. **[Download ordr_helper_mac.zip (v0.8.0)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.8.0/ordr_helper_mac.zip)** and unzip it.
 2. Move **`ordr_helper_mac.app`** into your Mac's **`Applications`** folder and open it.
 
 > [!TIP]
@@ -42,7 +42,7 @@ An ultra-lightweight macOS helper for **Warcraft III One Piece Random Defense (O
 >   ```
 
 ### 2. Essential In-Game Controls
-- **Automatic Sync:** Keep the app running and start ORDR in Warcraft III — your owned units sync automatically (`LIVE`). *(Outside a game, left-click `+1` / right-click `-1` on common units to practice builds.)*
+- **Automatic Sync:** Keep the app running and start ORDR in Warcraft III — your owned units, **gold, and lumber** sync automatically (`LIVE`). *(Outside a game, click common units and `🪙/🪵 Sim Res` to practice builds & budgets.)*
 - **Global Shortcuts:** **`⌥⌘O`** Toggle Full Overlay · **`⌥⌘G`** Toggle Compact HUD · **`⌥⌘T`** Toggle Click-Through
 - **Goals & Builds:** Click **`🎯`** on any unit to pin up to 3 goals · Open **`📚 Builds`** to save presets, share codes, or apply templates · Click **`⚒`** to copy or auto-type craft commands
 
@@ -51,7 +51,7 @@ An ultra-lightweight macOS helper for **Warcraft III One Piece Random Defense (O
 ## 📸 Features & Screenshots
 
 ### 1. Ultra-Compact HUD Overlay (`⌥⌘G`)
-Tuck your **armor shred & slow totals, 3 goal progress bars with next-step `⚒`, and Top 5 craftable units** cleanly in a corner of the screen. Navigate effortlessly with arrow keys (`↑↓`), `Enter`, `1–3`, and `H`.
+Tuck your **live gold & lumber, armor shred & slow totals, 3 goal progress bars with next-step `⚒`, and Top 5 craftable units** cleanly in a corner of the screen. Navigate effortlessly with arrow keys (`↑↓`), `Enter`, `1–3`, and `H`.
 
 <p align="center">
   <img src="docs/screenshots/helper-hud.png" alt="Compact HUD Overlay" width="430">
@@ -62,8 +62,8 @@ Save favorite 3-goal builds, share them with friends via short **build codes (`O
 
 ![Build Library & Smart Templates](docs/screenshots/helper-library.png)
 
-### 3. Team Stat Preview & Live Match Coach
-Click any craftable unit to preview **before/after Armor Shred, Max Slow, and Stun changes** plus goal-material warnings before committing. During live matches, track **match elapsed time, best/average clear pace comparison, goal completion timestamps, and instant armor-shred/slow drop alerts**.
+### 3. Live Gold & Lumber Affordability + Team Stat Preview
+Click any unit to check **per-recipe gold & lumber readiness (`✓` / exact deficit)**, full sub-tree remaining craft costs, and **before/after Armor Shred, Max Slow, and Stun changes** before committing. During live matches, track **elapsed time, best/average clear pace, goal timestamps, and instant armor-shred/slow drop alerts**.
 
 ![What-if Team Stat Preview & Material Summary](docs/screenshots/helper-detail.png)
 

@@ -25,6 +25,9 @@ pub struct Snapshot {
     pub local_player_id: i32,
     pub local_player_slot_state: i32,
     pub local_player_game_result: i32,
+    /// Local player's live Gold & Lumber (read-only via CPlayerWar3 SyncInt states[1..=2] / 10).
+    pub gold: Option<u32>,
+    pub lumber: Option<u32>,
     pub units: BTreeMap<String, u32>,
     pub owned_unit_total: u32,
     pub banned: Vec<String>,
@@ -62,6 +65,8 @@ impl Default for Snapshot {
             local_player_id: -1,
             local_player_slot_state: -1,
             local_player_game_result: -1,
+            gold: None,
+            lumber: None,
             units: BTreeMap::new(),
             owned_unit_total: 0,
             banned: Vec::new(),
@@ -142,6 +147,62 @@ struct ObjectTable {
     neg_cap: u32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SyncIntRead {
+    Value(i32),
+    NullRef,
+    Unreadable,
+}
+
+const MAX_PLAUSIBLE_RESOURCE: u32 = 100_000_000;
+const RESOURCE_HOLD_TICKS: u8 = 2;
+
+/// Pure resource normalizer for `CPlayerWar3` SyncInt gold/lumber slots.
+/// - Requires `state0_valid` (`local_player_game_result` in `0..=3`) so corrupt player structs never emit fake numbers.
+/// - Rejects negative raw values and implausibly huge values.
+/// - Interprets canonical empty `NullRef` (`id1 == -1 && id2 == -1`) as `Some(0)` ONLY while the player slot is actively PLAYING (`1`).
+fn normalize_player_resource(
+    read: SyncIntRead,
+    divisor: i32,
+    state0_valid: bool,
+    slot_playing: bool,
+) -> Option<u32> {
+    if !state0_valid || divisor <= 0 {
+        return None;
+    }
+    match read {
+        SyncIntRead::Value(raw) => {
+            if raw < 0 {
+                return None;
+            }
+            let val = (raw / divisor) as u32;
+            (val <= MAX_PLAUSIBLE_RESOURCE).then_some(val)
+        }
+        SyncIntRead::NullRef if slot_playing => Some(0),
+        SyncIntRead::NullRef | SyncIntRead::Unreadable => None,
+    }
+}
+
+/// Applies up to `RESOURCE_HOLD_TICKS` grace hold on transient single-tick read misses
+/// so live resource affordability never flickers to unknown (`None`) mid-match.
+fn smooth_resource_reading(
+    fresh: Option<u32>,
+    last: &mut Option<u32>,
+    miss_streak: &mut u8,
+) -> Option<u32> {
+    if let Some(v) = fresh {
+        *last = Some(v);
+        *miss_streak = 0;
+        Some(v)
+    } else if *miss_streak < RESOURCE_HOLD_TICKS && last.is_some() {
+        *miss_streak += 1;
+        *last
+    } else {
+        *last = None;
+        None
+    }
+}
+
 pub struct WC3Reader {
     task: u32,
     pid: i32,
@@ -167,6 +228,10 @@ pub struct WC3Reader {
     mem_poll_ticks: u32,
     cached_wc3_mem_mb: u32,
     cached_hd_warning: bool,
+    last_good_gold: Option<u32>,
+    gold_miss_streak: u8,
+    last_good_lumber: Option<u32>,
+    lumber_miss_streak: u8,
 }
 
 fn file_stamp(path: &str) -> Option<(u64, u128)> {
@@ -208,6 +273,10 @@ impl WC3Reader {
             mem_poll_ticks: 6,
             cached_wc3_mem_mb: 0,
             cached_hd_warning: false,
+            last_good_gold: None,
+            gold_miss_streak: 0,
+            last_good_lumber: None,
+            lumber_miss_streak: 0,
         }
     }
 
@@ -345,6 +414,40 @@ impl WC3Reader {
             return None;
         }
         Some(holder)
+    }
+
+    fn read_player_sync_int(
+        &self,
+        table: &ObjectTable,
+        player_ptr: u64,
+        ref_offset: u64,
+        offsets: &ResolvedOffsets,
+    ) -> SyncIntRead {
+        let Some(ref_va) = player_ptr
+            .checked_add(ref_offset)
+            .and_then(|v| v.checked_add(offsets.sync_int_id1_offset))
+        else {
+            return SyncIntRead::Unreadable;
+        };
+        let mut ids = [0u8; 8];
+        if !self.read_exact(ref_va, &mut ids) {
+            return SyncIntRead::Unreadable;
+        }
+        let id1 = le_i32(&ids, 0);
+        let id2 = le_i32(&ids, 4);
+        if id1 == -1 && id2 == -1 {
+            return SyncIntRead::NullRef;
+        }
+        let Some(holder) = self.resolve_holder(table, id1, id2) else {
+            return SyncIntRead::Unreadable;
+        };
+        let Some(val_va) = holder.checked_add(offsets.sync_int_value_offset) else {
+            return SyncIntRead::Unreadable;
+        };
+        match self.read_u32(val_va) {
+            Some(raw) => SyncIntRead::Value(raw as i32),
+            None => SyncIntRead::Unreadable,
+        }
     }
 
     fn resolve_wrapped_agent(&self, table: &ObjectTable, id1: i32, id2: i32) -> Option<u64> {
@@ -568,6 +671,10 @@ impl WC3Reader {
         if !(0x10000..=0x7fff_ffff_ffff).contains(&game_ptr) {
             self.was_in_game = false;
             self.saw_pre_game = true;
+            self.last_good_gold = None;
+            self.gold_miss_streak = 0;
+            self.last_good_lumber = None;
+            self.lumber_miss_streak = 0;
             return Snapshot {
                 attached: true,
                 in_game: false,
@@ -589,11 +696,16 @@ impl WC3Reader {
             self.play_count += 1;
             self.overlay_session = new_session_id(self.play_count);
             self.session_from_start = self.saw_pre_game;
+            self.last_good_gold = None;
+            self.gold_miss_streak = 0;
+            self.last_good_lumber = None;
+            self.lumber_miss_streak = 0;
         }
 
         let local_player_id = self
             .read_u16(game_ptr.wrapping_add(offsets.game_local_player_offset))
-            .unwrap_or(0) as i32;
+            .map(|v| v as i32)
+            .unwrap_or(-1);
 
         // Read local player pointer & start location (for AddOn.ORD.lua evolution unit & techtree items)
         let mut local_player_ptr: u64 = 0;
@@ -680,27 +792,49 @@ impl WC3Reader {
 
         let obj_table = self.read_object_table(&offsets);
 
-        // Read local player slot state (0=EMPTY, 1=PLAYING, 2=LEFT) and game result
-        // (0=VICTORY, 1=DEFEAT, 2=TIE, 3=NEUTRAL) via CPlayerWar3 SyncInt AgentRef.
+        // Read local player slot state (0=EMPTY, 1=PLAYING, 2=LEFT), game result
+        // (0=VICTORY, 1=DEFEAT, 2=TIE, 3=NEUTRAL), and live Gold/Lumber via CPlayerWar3 SyncInt AgentRef.
+        const PLAYER_STATE_RESOURCE_GOLD: u64 = 1;
+        const PLAYER_STATE_RESOURCE_LUMBER: u64 = 2;
         let mut local_player_slot_state: i32 = -1;
         let mut local_player_game_result: i32 = -1;
+        let mut gold: Option<u32> = None;
+        let mut lumber: Option<u32> = None;
         if local_player_ptr >= 0x10000 {
             if let Some(ss) = self.read_u32(local_player_ptr.wrapping_add(offsets.player_slot_state_offset)) {
                 local_player_slot_state = ss as i32;
             }
             if let Some(ref table) = obj_table {
-                let ref_va = local_player_ptr
-                    .wrapping_add(offsets.player_game_result_ref_offset)
-                    .wrapping_add(offsets.sync_int_id1_offset);
-                let mut ids = [0u8; 8];
-                if self.read_exact(ref_va, &mut ids) {
-                    let id1 = le_i32(&ids, 0);
-                    let id2 = le_i32(&ids, 4);
-                    if let Some(holder) = self.resolve_holder(table, id1, id2) {
-                        if let Some(res) = self.read_u32(holder.wrapping_add(offsets.sync_int_value_offset)) {
-                            local_player_game_result = res as i32;
-                        }
-                    }
+                if let SyncIntRead::Value(res) = self.read_player_sync_int(
+                    table,
+                    local_player_ptr,
+                    offsets.player_game_result_ref_offset,
+                    &offsets,
+                ) {
+                    local_player_game_result = res;
+                }
+                if let Some(states_base) = offsets.player_states_base_offset {
+                    let div = offsets.player_resource_divisor;
+                    let state0_valid = (0..=3).contains(&local_player_game_result);
+                    let slot_playing = local_player_slot_state == 1;
+                    let fresh_gold = offsets
+                        .player_state_stride
+                        .checked_mul(PLAYER_STATE_RESOURCE_GOLD)
+                        .and_then(|o| states_base.checked_add(o))
+                        .and_then(|off| {
+                            let r = self.read_player_sync_int(table, local_player_ptr, off, &offsets);
+                            normalize_player_resource(r, div, state0_valid, slot_playing)
+                        });
+                    let fresh_lumber = offsets
+                        .player_state_stride
+                        .checked_mul(PLAYER_STATE_RESOURCE_LUMBER)
+                        .and_then(|o| states_base.checked_add(o))
+                        .and_then(|off| {
+                            let r = self.read_player_sync_int(table, local_player_ptr, off, &offsets);
+                            normalize_player_resource(r, div, state0_valid, slot_playing)
+                        });
+                    gold = smooth_resource_reading(fresh_gold, &mut self.last_good_gold, &mut self.gold_miss_streak);
+                    lumber = smooth_resource_reading(fresh_lumber, &mut self.last_good_lumber, &mut self.lumber_miss_streak);
                 }
             }
         }
@@ -898,6 +1032,8 @@ impl WC3Reader {
             local_player_id,
             local_player_slot_state,
             local_player_game_result,
+            gold,
+            lumber,
             units,
             owned_unit_total,
             banned: banned_set.into_iter().collect(),
@@ -1004,5 +1140,31 @@ mod tests {
         assert!(!out.contains("AI00"));
         assert!(!out.contains("AI21"));
         assert_eq!(out.len(), 2);
+    }
+
+    #[test]
+    fn resource_normalization_and_smoothing_edge_cases() {
+        // Valid values including explicit 0
+        assert_eq!(normalize_player_resource(SyncIntRead::Value(0), 10, true, true), Some(0));
+        assert_eq!(normalize_player_resource(SyncIntRead::Value(5259), 10, true, true), Some(525));
+        // Negative, implausibly huge, invalid divisor, or invalid state0 must return None
+        assert_eq!(normalize_player_resource(SyncIntRead::Value(-50), 10, true, true), None);
+        assert_eq!(normalize_player_resource(SyncIntRead::Value(i32::MAX), 1, true, true), None);
+        assert_eq!(normalize_player_resource(SyncIntRead::Value(100), 0, true, true), None);
+        assert_eq!(normalize_player_resource(SyncIntRead::Value(100), 10, false, true), None);
+        // NullRef -> Some(0) ONLY when state0 valid AND slot actively playing
+        assert_eq!(normalize_player_resource(SyncIntRead::NullRef, 10, true, true), Some(0));
+        assert_eq!(normalize_player_resource(SyncIntRead::NullRef, 10, true, false), None);
+        assert_eq!(normalize_player_resource(SyncIntRead::NullRef, 10, false, true), None);
+        assert_eq!(normalize_player_resource(SyncIntRead::Unreadable, 10, true, true), None);
+
+        // Smoothing holds last good value for 2 transient misses, then drops to None on 3rd miss
+        let mut last = None;
+        let mut streak = 0u8;
+        assert_eq!(smooth_resource_reading(Some(4200), &mut last, &mut streak), Some(4200));
+        assert_eq!(smooth_resource_reading(None, &mut last, &mut streak), Some(4200));
+        assert_eq!(smooth_resource_reading(None, &mut last, &mut streak), Some(4200));
+        assert_eq!(smooth_resource_reading(None, &mut last, &mut streak), None);
+        assert_eq!(smooth_resource_reading(Some(0), &mut last, &mut streak), Some(0));
     }
 }

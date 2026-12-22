@@ -312,6 +312,16 @@ button { cursor: pointer; background: none; border: none; }
   color: #fcd34d;
   white-space: nowrap;
 }
+.goal-note-chip.res-ok {
+  background: rgba(34,197,94,0.15);
+  border-color: rgba(34,197,94,0.45);
+  color: #86efac;
+}
+.goal-note-chip.res-short {
+  background: rgba(239,68,68,0.18);
+  border-color: rgba(239,68,68,0.55);
+  color: #fca5a5;
+}
 .goal-miss-inline {
   font-size: 10.5px;
   color: var(--muted);
@@ -718,6 +728,17 @@ button { cursor: pointer; background: none; border: none; }
   border-color: rgba(34,197,94,0.72);
   background: linear-gradient(135deg, rgba(34,197,94,0.12), var(--card) 60%);
 }
+.u-card.res-short {
+  border-color: rgba(245,158,11,0.72);
+  background: linear-gradient(135deg, rgba(245,158,11,0.12), var(--card) 60%);
+}
+.u-card.res-short .prog-fill { background: var(--amber); }
+.u-card.res-short .prog-txt { color: #fbbf24; }
+.attr-mini.res-cost { background: rgba(245,158,11,0.14); color: #fcd34d; border: 1px solid rgba(245,158,11,0.34); }
+.attr-mini.res-ok { background: rgba(34,197,94,0.16); color: #86efac; border: 1px solid rgba(34,197,94,0.42); }
+.attr-mini.res-short { background: rgba(239,68,68,0.20); color: #fca5a5; border: 1px solid rgba(239,68,68,0.55); }
+.stat-chip.res-btn { cursor: pointer; user-select: none; transition: border-color .12s, background .12s; }
+.stat-chip.res-btn:hover { border-color: var(--accent); background: rgba(56,189,248,0.12); }
 .u-card.chain-ready {
   border-color: rgba(6,182,212,0.58);
   background: linear-gradient(135deg, rgba(6,182,212,0.10), var(--card) 60%);
@@ -962,6 +983,16 @@ button { cursor: pointer; background: none; border: none; }
   background: rgba(245,158,11,0.16);
   border: 1px solid rgba(245,158,11,0.4);
   color: #fcd34d;
+}
+.cond-chip.ok {
+  background: rgba(34,197,94,0.15);
+  border-color: rgba(34,197,94,0.45);
+  color: #86efac;
+}
+.cond-chip.short {
+  background: rgba(239,68,68,0.18);
+  border-color: rgba(239,68,68,0.55);
+  color: #fca5a5;
 }
 .missing-list {
   display: flex;
@@ -1546,6 +1577,19 @@ body.hud .hud-root {
       libAppliedToast: name => `🎯 빌드 적용됨: ${name}`,
       pinSaveFail: '목표 동기화에 실패했습니다',
       simNoAutoCraft: '시뮬레이션 모드에서는 게임 채팅을 전송하지 않습니다 (LIVE 복귀 후 사용)',
+      progResShort: '자원 부족',
+      allReadyResShort: desc => `⚠ 유닛 재료 완료 · 자원 부족 (${desc})`,
+      resTreeTotal: '남은 제작 비용',
+      resSimToggle: '🪙/🪵 자원 시뮬',
+      resSimOff: '자원 시뮬 끄기',
+      resSimHint: '좌클릭 + · 우클릭 − (Shift ×5)',
+      whatIfNoteLiveRes: '※ 보유 유닛·실시간 자원 기준 예상치입니다 (특수 조건은 게임 내 확인)',
+      whatIfNoteSimRes: '※ 보유 유닛·시뮬 자원 기준 예상치입니다 (특수 조건은 게임 내 확인)',
+      goalTagResHurt: '🎯 자원부족',
+      goalHurtResBanner: g => `⚠ 이 유닛을 조합하면 고정 목표(${g})에 필요한 목재·골드가 부족해집니다.`,
+      goalConfirmResToast: (u, g) => `⚠ "${u}" 조합 시 목표(${g}) 자원이 부족해집니다 — 계속하려면 2초 내 한 번 더 클릭`,
+      goldLabel: '골드',
+      lumberLabel: '목재',
     },
     en: {
       tiers: { all:'All', transcendent:'Transcend', immortal:'Immortal', eternal:'Eternal', limited:'Limited', mythic:'Mythic', altered:'Altered', distorted:'Distorted', hidden:'Hidden', legend:'Legend', rare:'Rare', special:'Special', uncommon:'Uncommon', common:'Common', token:'Other' },
@@ -1663,6 +1707,19 @@ body.hud .hud-root {
       libAppliedToast: name => `🎯 Build loaded: ${name}`,
       pinSaveFail: 'Failed to sync goals',
       simNoAutoCraft: 'Chat commands are disabled during live simulation (return to LIVE first)',
+      progResShort: 'Need Res',
+      allReadyResShort: desc => `⚠ Units ready · Need resources (${desc})`,
+      resTreeTotal: 'Remaining Craft Cost',
+      resSimToggle: '🪙/🪵 Sim Res',
+      resSimOff: 'Turn off resource sim',
+      resSimHint: 'L-click + · R-click − (Shift ×5)',
+      whatIfNoteLiveRes: '※ Estimated from owned units & live resources (verify special conditions in-game)',
+      whatIfNoteSimRes: '※ Estimated from owned units & simulated resources (verify special conditions in-game)',
+      goalTagResHurt: '🎯 Need Res',
+      goalHurtResBanner: g => `⚠ Crafting this spends gold/lumber needed for pinned goal (${g}).`,
+      goalConfirmResToast: (u, g) => `⚠ "${u}" spends resources needed for (${g}) — click again within 2s to confirm`,
+      goldLabel: 'Gold',
+      lumberLabel: 'Lumber',
     },
     ja: {
       tiers: { all:'すべて', transcendent:'超越', immortal:'不滅', eternal:'永遠', limited:'制限', mythic:'神秘', altered:'変化', distorted:'歪曲', hidden:'ヒドゥン', legend:'伝説', rare:'レア', special:'スペシャル', uncommon:'アンコモン', common:'コモン', token:'その他' },
@@ -1780,6 +1837,19 @@ body.hud .hud-root {
       libAppliedToast: name => `🎯 ビルド適用: ${name}`,
       pinSaveFail: '目標の同期に失敗しました',
       simNoAutoCraft: '練習モード中はゲームへ自動入力しません（LIVEに戻してください）',
+      progResShort: '資源不足',
+      allReadyResShort: desc => `⚠ ユニット素材完了 · 資源不足 (${desc})`,
+      resTreeTotal: '残り必要資源',
+      resSimToggle: '🪙/🪵 資源練習',
+      resSimOff: '資源練習をオフ',
+      resSimHint: '左クリック+ · 右クリック− (Shift ×5)',
+      whatIfNoteLiveRes: '※ 所持ユニット・リアルタイム資源基準の試算です（特殊条件はゲーム内で確認）',
+      whatIfNoteSimRes: '※ 所持ユニット・練習資源基準の試算です（特殊条件はゲーム内で確認）',
+      goalTagResHurt: '🎯 資源不足',
+      goalHurtResBanner: g => `⚠ この合成を行うと固定目標(${g})に必要な木材・ゴールドが不足します。`,
+      goalConfirmResToast: (u, g) => `⚠ 「${u}」の合成で目標(${g})の資源が不足します — 2秒以内にもう一度クリック`,
+      goldLabel: 'ゴールド',
+      lumberLabel: '木材',
     },
     zh: {
       tiers: { all:'全部', transcendent:'超越', immortal:'不朽', eternal:'永恒', limited:'限定', mythic:'神秘', altered:'变化', distorted:'扭曲', hidden:'隐藏', legend:'传说', rare:'稀有', special:'特别', uncommon:'罕见', common:'普通', token:'其他' },
@@ -1897,6 +1967,19 @@ body.hud .hud-root {
       libAppliedToast: name => `🎯 已应用阵容: ${name}`,
       pinSaveFail: '同步目标失败',
       simNoAutoCraft: '模拟练习模式下不会向游戏发送聊天指令（请先返回实时模式）',
+      progResShort: '缺资源',
+      allReadyResShort: desc => `⚠ 单位材料已齐 · 缺少资源 (${desc})`,
+      resTreeTotal: '剩余所需资源',
+      resSimToggle: '🪙/🪵 模拟资源',
+      resSimOff: '关闭资源模拟',
+      resSimHint: '左键+ · 右键− (Shift ×5)',
+      whatIfNoteLiveRes: '※ 基于当前持有单位与实时资源估算（特殊条件请以游戏内为准）',
+      whatIfNoteSimRes: '※ 基于当前持有单位与模拟资源估算（特殊条件请以游戏内为准）',
+      goalTagResHurt: '🎯 缺资源',
+      goalHurtResBanner: g => `⚠ 合成此单位会消耗固定目标(${g})所需的木材或金币。`,
+      goalConfirmResToast: (u, g) => `⚠ 合成「${u}」会导致目标(${g})资源不足 — 2 秒内再次点击确认`,
+      goldLabel: '金币',
+      lumberLabel: '木材',
     },
   };
   // I18N-END
@@ -2003,6 +2086,8 @@ body.hud .hud-root {
   let liveState = {
     attached: false,
     inGame: false,
+    gold: null,
+    lumber: null,
     lang: '',
     guardEnabled: true,
     guardActive: false,
@@ -2022,6 +2107,9 @@ body.hud .hud-root {
 
   let simMode = false;
   let manualUnits = {};
+  let simResEnabled = false;
+  let simGold = 5000;
+  let simLumber = 5;
   let serverPins = [];
   let serverPinsRev = -1;
   let pinsSaveInFlight = 0;
@@ -2041,7 +2129,13 @@ body.hud .hud-root {
   }
   let hudMode = readUrlHudFlag();
   let hudFocusUnitId = null;
+  let hudFocusStale = false;
   let lastHudTop5 = [];
+  let pointerDown = false;
+  let deferredPollRender = false;
+  let lastLiveResKey = '';
+  let lastResFullRenderAt = 0;
+  let resThrottleTimer = null;
   let libraryOpen = false;
   let savedPresets = [];
   let presetsRev = 0;
@@ -2241,8 +2335,87 @@ body.hud .hud-root {
     return s;
   }
 
+  function getActiveResources() {
+    if (isLiveControlled()) {
+      const gOk = typeof liveState.gold === 'number' && Number.isFinite(liveState.gold) && liveState.gold >= 0;
+      const lOk = typeof liveState.lumber === 'number' && Number.isFinite(liveState.lumber) && liveState.lumber >= 0;
+      if (gOk || lOk) {
+        return {
+          gold: gOk ? Math.floor(liveState.gold) : null,
+          lumber: lOk ? Math.floor(liveState.lumber) : null,
+          live: true,
+        };
+      }
+      return null;
+    }
+    if (simResEnabled) {
+      return { gold: Math.max(0, Math.floor(simGold)), lumber: Math.max(0, Math.floor(simLumber)), live: false };
+    }
+    return null;
+  }
+
+  function fmtCompactNum(n) {
+    const v = Math.max(0, Math.floor(Number(n) || 0));
+    if (v >= 1000 && v % 1000 === 0) return `${v / 1000}k`;
+    return v.toLocaleString();
+  }
+
   // PLANNER-BEGIN
-  // Pure, DOM-free recipe solver, multi-goal planner, impact guard & team stat preview.
+  // Pure, DOM-free recipe solver, multi-goal planner, resource evaluator, impact guard & team stat preview.
+  function checkRecipeResources(recipe, resources) {
+    const reqWood = Math.max(0, Number(recipe && recipe.wood) || 0);
+    const reqGold = Math.max(0, Number(recipe && recipe.gold) || 0);
+    const goldKnown = !!(resources && typeof resources.gold === 'number' && Number.isFinite(resources.gold) && resources.gold >= 0);
+    const lumberKnown = !!(resources && typeof resources.lumber === 'number' && Number.isFinite(resources.lumber) && resources.lumber >= 0);
+    const haveGold = goldKnown ? Math.floor(resources.gold) : 0;
+    const haveLumber = lumberKnown ? Math.floor(resources.lumber) : 0;
+    const shortWood = lumberKnown ? Math.max(0, reqWood - haveLumber) : 0;
+    const shortGold = goldKnown ? Math.max(0, reqGold - haveGold) : 0;
+    return {
+      known: goldKnown || lumberKnown,
+      goldKnown,
+      lumberKnown,
+      affordable: shortWood === 0 && shortGold === 0,
+      reqWood,
+      reqGold,
+      shortWood,
+      shortGold,
+      haveGold,
+      haveLumber,
+    };
+  }
+
+  function subtractResources(resources, woodCost, goldCost) {
+    if (!resources) return null;
+    const gOk = typeof resources.gold === 'number' && Number.isFinite(resources.gold) && resources.gold >= 0;
+    const lOk = typeof resources.lumber === 'number' && Number.isFinite(resources.lumber) && resources.lumber >= 0;
+    if (!gOk && !lOk) return null;
+    return {
+      gold: gOk ? Math.max(0, Math.floor(resources.gold) - Math.max(0, Number(goldCost) || 0)) : null,
+      lumber: lOk ? Math.max(0, Math.floor(resources.lumber) - Math.max(0, Number(woodCost) || 0)) : null,
+      live: !!resources.live,
+    };
+  }
+
+  // Compare two resource-bearing candidates: prefer affordable (0 known shortage), then smaller
+  // normalized known shortage, then lower raw cost (deterministic). Returns <0 if `a` is better.
+  function compareResourceCost(aWood, aGold, bWood, bGold, resources) {
+    const ra = checkRecipeResources({ wood: aWood, gold: aGold }, resources);
+    const rb = checkRecipeResources({ wood: bWood, gold: bGold }, resources);
+    if (ra.affordable !== rb.affordable) return ra.affordable ? -1 : 1;
+    if (ra.known || rb.known) {
+      const aMissTypes = (ra.shortWood > 0 ? 1 : 0) + (ra.shortGold > 0 ? 1 : 0);
+      const bMissTypes = (rb.shortWood > 0 ? 1 : 0) + (rb.shortGold > 0 ? 1 : 0);
+      if (aMissTypes !== bMissTypes) return aMissTypes - bMissTypes;
+      const aShort = ra.shortWood * 5000 + ra.shortGold;
+      const bShort = rb.shortWood * 5000 + rb.shortGold;
+      if (aShort !== bShort) return aShort - bShort;
+    }
+    const aRaw = aWood * 5000 + aGold;
+    const bRaw = bWood * 5000 + bGold;
+    return aRaw - bRaw;
+  }
+
   function computeTeamStats(unitsMap, inv) {
     let totalOwned = 0;
     let totalArmor = 0;
@@ -2328,10 +2501,10 @@ body.hud .hud-root {
     return estimate;
   }
 
-  // Unified recursive recipe solver with multi-depth alternative-recipe optimization & bounded
-  // sibling backtracking (prevents double-counting shared materials and empty-recipe false 100%).
-  function evaluateRecipeCore(recipe, baseInv, recMap, estimateWeight) {
-    // Check immediate direct craft readiness (all direct ingredients already owned)
+  // Unified recursive recipe solver with multi-depth alternative-recipe optimization, bounded
+  // sibling backtracking, multi-output planned surplus tracking, and resource-aware selection.
+  function evaluateRecipeCore(recipe, baseInv, recMap, estimateWeight, resources, baseSurplus) {
+    // Check immediate direct craft readiness (all direct ingredients ALREADY OWNED in baseInv)
     const directCheckAvail = Object.assign({}, baseInv || {});
     let directReady = recipe.ingredients.length > 0;
     for (const ing of recipe.ingredients) {
@@ -2344,11 +2517,19 @@ body.hud .hud-root {
     }
 
     let branchBudget = 24;
+    const topDirectWood = Math.max(0, Number(recipe.wood) || 0);
+    const topDirectGold = Math.max(0, Number(recipe.gold) || 0);
 
-    function resolveNode(uid, needQty, visited, curAvail, curMiss) {
+    function resolveNode(uid, needQty, visited, curAvail, curSurplus, curMiss) {
       const haveDirect = Math.min(needQty, curAvail[uid] || 0);
       if (haveDirect > 0) curAvail[uid] = Math.max(0, (curAvail[uid] || 0) - haveDirect);
-      const rem = needQty - haveDirect;
+      let rem = needQty - haveDirect;
+
+      const haveSurplus = rem > 0 ? Math.min(rem, curSurplus[uid] || 0) : 0;
+      if (haveSurplus > 0) {
+        curSurplus[uid] = Math.max(0, (curSurplus[uid] || 0) - haveSurplus);
+        rem -= haveSurplus;
+      }
 
       if (rem === 0) {
         const weight = estimateWeight(uid, new Set());
@@ -2356,9 +2537,12 @@ body.hud .hud-root {
           id: uid,
           need: needQty,
           have: haveDirect,
-          status: 'ok',
+          status: haveSurplus > 0 ? 'sub-ok' : 'ok',
           totalLeaf: weight * needQty,
           satLeaf: weight * needQty,
+          needWood: 0,
+          needGold: 0,
+          selectedRecipe: null,
           children: [],
         };
       }
@@ -2375,7 +2559,10 @@ body.hud .hud-root {
           have: haveDirect,
           status: 'miss',
           totalLeaf: needQty,
-          satLeaf: haveDirect,
+          satLeaf: haveDirect + haveSurplus,
+          needWood: 0,
+          needGold: 0,
+          selectedRecipe: null,
           children: [],
         };
       }
@@ -2392,17 +2579,25 @@ body.hud .hud-root {
           0,
           nextVisited,
           curAvail,
+          curSurplus,
           curMiss,
         );
+        const producedSurplus = craftsNeeded * outQty - rem;
+        if (producedSurplus > 0) {
+          curSurplus[uid] = (curSurplus[uid] || 0) + producedSurplus;
+        }
         let totalLeaf = seq.totalLeaf;
         let satLeaf = seq.satLeaf;
-        if (haveDirect > 0) {
+        const alreadyCovered = haveDirect + haveSurplus;
+        if (alreadyCovered > 0) {
           const w = estimateWeight(uid, new Set());
-          totalLeaf += w * haveDirect;
-          satLeaf += w * haveDirect;
+          totalLeaf += w * alreadyCovered;
+          satLeaf += w * alreadyCovered;
         }
         const subMissSum = Object.values(seq.addedMiss).reduce((a, b) => a + b, 0);
         const subReady = totalLeaf > 0 && satLeaf >= totalLeaf && subMissSum === 0;
+        const stepWood = Math.max(0, Number(r.wood) || 0) * craftsNeeded;
+        const stepGold = Math.max(0, Number(r.gold) || 0) * craftsNeeded;
         return {
           id: uid,
           need: needQty,
@@ -2410,14 +2605,19 @@ body.hud .hud-root {
           status: subReady ? 'sub-ok' : 'miss',
           totalLeaf,
           satLeaf,
+          needWood: seq.needWood + stepWood,
+          needGold: seq.needGold + stepGold,
+          selectedRecipe: r,
           children: seq.children,
         };
       }
 
       // Multiple alternative recipes: evaluate each on an isolated clone and pick best
+      // prioritizing material completion, then live resource affordability, then lower raw cost.
       let best = null;
       for (const cand of candidates) {
         const snapAvail = Object.assign({}, curAvail);
+        const snapSurplus = Object.assign({}, curSurplus);
         const snapMiss = {};
         const outQty = Math.max(1, cand.qty || 1);
         const craftsNeeded = Math.ceil(rem / outQty);
@@ -2426,26 +2626,37 @@ body.hud .hud-root {
           0,
           nextVisited,
           snapAvail,
+          snapSurplus,
           snapMiss,
         );
+        const producedSurplus = craftsNeeded * outQty - rem;
+        if (producedSurplus > 0) {
+          snapSurplus[uid] = (snapSurplus[uid] || 0) + producedSurplus;
+        }
         let totalLeaf = seq.totalLeaf;
         let satLeaf = seq.satLeaf;
-        if (haveDirect > 0) {
+        const alreadyCovered = haveDirect + haveSurplus;
+        if (alreadyCovered > 0) {
           const w = estimateWeight(uid, new Set());
-          totalLeaf += w * haveDirect;
-          satLeaf += w * haveDirect;
+          totalLeaf += w * alreadyCovered;
+          satLeaf += w * alreadyCovered;
         }
         const ratio = totalLeaf > 0 ? satLeaf / totalLeaf : 0;
         const missCount = Object.values(snapMiss).reduce((a, b) => a + b, 0);
+        const needWood = seq.needWood + Math.max(0, Number(cand.wood) || 0) * craftsNeeded;
+        const needGold = seq.needGold + Math.max(0, Number(cand.gold) || 0) * craftsNeeded;
         if (!best
           || ratio > best.ratio
           || (ratio === best.ratio && missCount < best.missCount)
+          || (ratio === best.ratio && missCount === best.missCount && compareResourceCost(needWood, needGold, best.needWood, best.needGold, resources) < 0)
         ) {
-          best = { children: seq.children, totalLeaf, satLeaf, ratio, missCount, snapAvail, snapMiss };
+          best = { selectedRecipe: cand, children: seq.children, totalLeaf, satLeaf, needWood, needGold, ratio, missCount, snapAvail, snapSurplus, snapMiss };
         }
       }
       for (const k of Object.keys(curAvail)) delete curAvail[k];
       Object.assign(curAvail, best.snapAvail);
+      for (const k of Object.keys(curSurplus)) delete curSurplus[k];
+      Object.assign(curSurplus, best.snapSurplus);
       for (const [mk, mv] of Object.entries(best.snapMiss)) {
         curMiss[mk] = (curMiss[mk] || 0) + mv;
       }
@@ -2457,30 +2668,39 @@ body.hud .hud-root {
         status: subReady ? 'sub-ok' : 'miss',
         totalLeaf: best.totalLeaf,
         satLeaf: best.satLeaf,
+        needWood: best.needWood,
+        needGold: best.needGold,
+        selectedRecipe: best.selectedRecipe,
         children: best.children,
       };
     }
 
     // Resolves a sequence of sibling ingredients with bounded backtracking when a sibling has
     // multiple alternative recipes so sibling A doesn't starve sibling B of a shared material.
-    function resolveIngredientsSeq(ings, idx, visited, curAvail, curMiss) {
+    function resolveIngredientsSeq(ings, idx, visited, curAvail, curSurplus, curMiss) {
       if (idx >= ings.length) {
-        return { children: [], totalLeaf: 0, satLeaf: 0, addedMiss: {} };
+        return { children: [], totalLeaf: 0, satLeaf: 0, needWood: 0, needGold: 0, addedMiss: {} };
       }
       const ing = ings[idx];
       const subRecipes = !visited.has(ing.id) ? recMap.get(ing.id) : null;
       const alts = subRecipes ? subRecipes.filter(sr => sr.ingredients && sr.ingredients.length > 0) : [];
       const hasSiblings = idx + 1 < ings.length;
 
-      if (hasSiblings && alts.length > 1 && (curAvail[ing.id] || 0) < ing.qty && branchBudget > 0) {
+      if (hasSiblings && alts.length > 1 && ((curAvail[ing.id] || 0) + (curSurplus[ing.id] || 0)) < ing.qty && branchBudget > 0) {
         branchBudget--;
         let bestBranch = null;
         for (const cand of alts) {
           const bAvail = Object.assign({}, curAvail);
+          const bSurplus = Object.assign({}, curSurplus);
           const bMiss = {};
           const haveDirect = Math.min(ing.qty, bAvail[ing.id] || 0);
           if (haveDirect > 0) bAvail[ing.id] = Math.max(0, (bAvail[ing.id] || 0) - haveDirect);
-          const rem = ing.qty - haveDirect;
+          let rem = ing.qty - haveDirect;
+          const haveSurplus = rem > 0 ? Math.min(rem, bSurplus[ing.id] || 0) : 0;
+          if (haveSurplus > 0) {
+            bSurplus[ing.id] = Math.max(0, (bSurplus[ing.id] || 0) - haveSurplus);
+            rem -= haveSurplus;
+          }
           const nv = new Set(visited); nv.add(ing.id);
           const outQty = Math.max(1, cand.qty || 1);
           const craftsNeeded = Math.ceil(rem / outQty);
@@ -2489,16 +2709,24 @@ body.hud .hud-root {
             0,
             nv,
             bAvail,
+            bSurplus,
             bMiss,
           );
+          const producedSurplus = craftsNeeded * outQty - rem;
+          if (producedSurplus > 0) {
+            bSurplus[ing.id] = (bSurplus[ing.id] || 0) + producedSurplus;
+          }
           let nodeTl = subSeq.totalLeaf;
           let nodeSl = subSeq.satLeaf;
-          if (haveDirect > 0) {
+          const alreadyCovered = haveDirect + haveSurplus;
+          if (alreadyCovered > 0) {
             const w = estimateWeight(ing.id, new Set());
-            nodeTl += w * haveDirect;
-            nodeSl += w * haveDirect;
+            nodeTl += w * alreadyCovered;
+            nodeSl += w * alreadyCovered;
           }
           const subMissCount = Object.values(bMiss).reduce((a, b) => a + b, 0);
+          const nodeNeedWood = subSeq.needWood + Math.max(0, Number(cand.wood) || 0) * craftsNeeded;
+          const nodeNeedGold = subSeq.needGold + Math.max(0, Number(cand.gold) || 0) * craftsNeeded;
           const headNode = {
             id: ing.id,
             need: ing.qty,
@@ -2506,30 +2734,43 @@ body.hud .hud-root {
             status: (nodeTl > 0 && nodeSl >= nodeTl && subMissCount === 0) ? 'sub-ok' : 'miss',
             totalLeaf: nodeTl,
             satLeaf: nodeSl,
+            needWood: nodeNeedWood,
+            needGold: nodeNeedGold,
+            selectedRecipe: cand,
             children: subSeq.children,
           };
-          const tailSeq = resolveIngredientsSeq(ings, idx + 1, visited, bAvail, bMiss);
+          const tailSeq = resolveIngredientsSeq(ings, idx + 1, visited, bAvail, bSurplus, bMiss);
           const totalLeaf = headNode.totalLeaf + tailSeq.totalLeaf;
           const satLeaf = headNode.satLeaf + tailSeq.satLeaf;
+          const needWood = headNode.needWood + tailSeq.needWood;
+          const needGold = headNode.needGold + tailSeq.needGold;
           const ratio = totalLeaf > 0 ? satLeaf / totalLeaf : 0;
           const missCount = Object.values(bMiss).reduce((a, b) => a + b, 0);
+          const cmpWood = needWood + topDirectWood;
+          const cmpGold = needGold + topDirectGold;
           if (!bestBranch
             || ratio > bestBranch.ratio
             || (ratio === bestBranch.ratio && missCount < bestBranch.missCount)
+            || (ratio === bestBranch.ratio && missCount === bestBranch.missCount && compareResourceCost(cmpWood, cmpGold, bestBranch.needWood + topDirectWood, bestBranch.needGold + topDirectGold, resources) < 0)
           ) {
             bestBranch = {
               children: [headNode].concat(tailSeq.children),
               totalLeaf,
               satLeaf,
+              needWood,
+              needGold,
               ratio,
               missCount,
               bAvail,
+              bSurplus,
               bMiss,
             };
           }
         }
         for (const k of Object.keys(curAvail)) delete curAvail[k];
         Object.assign(curAvail, bestBranch.bAvail);
+        for (const k of Object.keys(curSurplus)) delete curSurplus[k];
+        Object.assign(curSurplus, bestBranch.bSurplus);
         for (const [mk, mv] of Object.entries(bestBranch.bMiss)) {
           curMiss[mk] = (curMiss[mk] || 0) + mv;
         }
@@ -2537,13 +2778,15 @@ body.hud .hud-root {
           children: bestBranch.children,
           totalLeaf: bestBranch.totalLeaf,
           satLeaf: bestBranch.satLeaf,
+          needWood: bestBranch.needWood,
+          needGold: bestBranch.needGold,
           addedMiss: bestBranch.bMiss,
         };
       }
 
       const localMiss = {};
-      const head = resolveNode(ing.id, ing.qty, visited, curAvail, localMiss);
-      const tail = resolveIngredientsSeq(ings, idx + 1, visited, curAvail, localMiss);
+      const head = resolveNode(ing.id, ing.qty, visited, curAvail, curSurplus, localMiss);
+      const tail = resolveIngredientsSeq(ings, idx + 1, visited, curAvail, curSurplus, localMiss);
       for (const [mk, mv] of Object.entries(localMiss)) {
         curMiss[mk] = (curMiss[mk] || 0) + mv;
       }
@@ -2551,14 +2794,17 @@ body.hud .hud-root {
         children: [head].concat(tail.children),
         totalLeaf: head.totalLeaf + tail.totalLeaf,
         satLeaf: head.satLeaf + tail.satLeaf,
+        needWood: head.needWood + tail.needWood,
+        needGold: head.needGold + tail.needGold,
         addedMiss: localMiss,
       };
     }
 
     const avail = Object.assign({}, baseInv || {});
+    const surplus = Object.assign({}, baseSurplus || {});
     const missingLeaves = {};
     const visited = new Set([recipe.target]);
-    const topSeq = resolveIngredientsSeq(recipe.ingredients, 0, visited, avail, missingLeaves);
+    const topSeq = resolveIngredientsSeq(recipe.ingredients, 0, visited, avail, surplus, missingLeaves);
 
     const hasUnitIngs = recipe.ingredients.length > 0;
     const missingTotal = Object.values(missingLeaves).reduce((a, b) => a + b, 0);
@@ -2566,30 +2812,73 @@ body.hud .hud-root {
       ? (topSeq.totalLeaf > 0 ? Math.min(100, Math.floor((topSeq.satLeaf / topSeq.totalLeaf) * 100)) : 0)
       : 0;
     const chainReady = hasUnitIngs && pct === 100 && missingTotal === 0;
+    const directWood = topDirectWood;
+    const directGold = topDirectGold;
+    const needWood = hasUnitIngs ? (topSeq.needWood + directWood) : directWood;
+    const needGold = hasUnitIngs ? (topSeq.needGold + directGold) : directGold;
+    const resCheck = checkRecipeResources(recipe, resources);
+    const totalResCheck = checkRecipeResources({ wood: needWood, gold: needGold }, resources);
+    const readyNow = directReady && resCheck.affordable;
+    const unitsReadyNeedRes = directReady && !resCheck.affordable;
+    const chainAffordable = chainReady && totalResCheck.affordable;
+    const craftableNow = readyNow || (!directReady && chainAffordable);
 
     return {
       recipe,
       hasUnitIngs,
       pct,
       directReady,
+      readyNow,
+      unitsReadyNeedRes,
       chainReady,
+      chainAffordable,
+      craftableNow,
+      directWood,
+      directGold,
+      needWood,
+      needGold,
+      resCheck,
+      totalResCheck,
       missingLeaves,
       missingTotal,
       children: topSeq.children,
       leftover: avail,
+      leftoverSurplus: surplus,
     };
   }
 
-  function evaluateTargetCore(uid, inv, recMap, estimateWeight) {
+  function evaluateTargetCore(uid, inv, recMap, estimateWeight, resources, baseSurplus) {
     const recs = recMap.get(uid);
     if (!recs || recs.length === 0) return null;
     let best = null;
     for (const r of recs) {
-      const ev = evaluateRecipeCore(r, inv, recMap, estimateWeight);
-      if (!best
-        || (ev.directReady && !best.directReady)
-        || (ev.directReady === best.directReady && ev.pct > best.pct)
-      ) {
+      const ev = evaluateRecipeCore(r, inv, recMap, estimateWeight, resources, baseSurplus);
+      if (!best) {
+        best = ev;
+        continue;
+      }
+      // Prefer: immediately affordable direct > affordable full chain > unit-ready direct > has unit ingredients > higher % > better resource fit
+      if (ev.readyNow !== best.readyNow) {
+        if (ev.readyNow) best = ev;
+        continue;
+      }
+      if (ev.chainAffordable !== best.chainAffordable) {
+        if (ev.chainAffordable) best = ev;
+        continue;
+      }
+      if (ev.directReady !== best.directReady) {
+        if (ev.directReady) best = ev;
+        continue;
+      }
+      if (ev.hasUnitIngs !== best.hasUnitIngs) {
+        if (ev.hasUnitIngs) best = ev;
+        continue;
+      }
+      if (ev.pct !== best.pct) {
+        if (ev.pct > best.pct) best = ev;
+        continue;
+      }
+      if (compareResourceCost(ev.needWood, ev.needGold, best.needWood, best.needGold, resources) < 0) {
         best = ev;
       }
     }
@@ -2621,6 +2910,32 @@ body.hud .hud-root {
     }
   }
 
+  // Preserves the exact selectedRecipe chosen by the recursive solver (including sibling backtracking)
+  // so `nextStep` never contradicts the chosen plan by picking a conflicting alternative recipe!
+  function collectSelectedMissingNodes(nodes, outList) {
+    for (const n of (nodes || [])) {
+      if (n.status !== 'ok') {
+        if (n.selectedRecipe) {
+          outList.push({ id: n.id, recipe: n.selectedRecipe });
+        }
+        if (n.children && n.children.length > 0) {
+          collectSelectedMissingNodes(n.children, outList);
+        }
+      }
+    }
+  }
+
+  function canDirectCraftRecipe(recipe, inv) {
+    if (!recipe || !recipe.ingredients || recipe.ingredients.length === 0) return false;
+    const tmp = Object.assign({}, inv || {});
+    for (const ing of recipe.ingredients) {
+      const have = tmp[ing.id] || 0;
+      if (have < ing.qty) return false;
+      tmp[ing.id] = have - ing.qty;
+    }
+    return true;
+  }
+
   function evaluatePlan(pins, baseInv, ctx) {
     const units = ctx.units || {};
     const recMap = ctx.recipesByTarget;
@@ -2628,6 +2943,7 @@ body.hud .hud-root {
     const tierRank = ctx.tierRank || (() => 0);
     const estimateWeight = ctx.estimateWeight || makeLeafWeightEstimator(recMap);
     const commonIdsList = ctx.commonIds || [];
+    const resources = ctx.resources || null;
 
     const cleanPins = [];
     for (const id of (pins || [])) {
@@ -2637,8 +2953,12 @@ body.hud .hud-root {
     }
 
     let sharedAvail = Object.assign({}, baseInv || {});
+    let sharedSurplus = {};
+    let sharedRes = resources ? Object.assign({}, resources) : null;
     const goals = [];
     const combinedMissing = {};
+    let combinedNeedWood = 0;
+    let combinedNeedGold = 0;
     const claimedNonCommon = new Map(); // unitId -> { byIndex, byGoalId }
     const neededByGoal = new Map(); // unitId -> lowest goalIndex
 
@@ -2653,7 +2973,13 @@ body.hud .hud-root {
           achieved: false,
           pct: 0,
           directReady: false,
+          readyNow: false,
           chainReady: false,
+          chainAffordable: false,
+          needWood: 0,
+          needGold: 0,
+          resCheck: checkRecipeResources(null, sharedRes),
+          totalResCheck: checkRecipeResources(null, sharedRes),
           missingLeaves: {},
           missingTotal: 0,
           nextStep: null,
@@ -2691,20 +3017,33 @@ body.hud .hud-root {
           achieved: true,
           pct: 100,
           directReady: false,
+          readyNow: false,
           chainReady: true,
+          chainAffordable: true,
+          needWood: 0,
+          needGold: 0,
+          resCheck: checkRecipeResources(null, sharedRes),
+          totalResCheck: checkRecipeResources(null, sharedRes),
           missingLeaves: {},
           missingTotal: 0,
           nextStep: null,
           blockedBy: null,
-          ev: evaluateTargetCore(goalId, beforeAvail, recMap, estimateWeight),
+          ev: evaluateTargetCore(goalId, beforeAvail, recMap, estimateWeight, sharedRes, sharedSurplus),
           beforeAvail,
           afterAvail: Object.assign({}, sharedAvail),
         });
         continue;
       }
 
-      const ev = evaluateTargetCore(goalId, sharedAvail, recMap, estimateWeight);
+      const goalRes = sharedRes ? Object.assign({}, sharedRes) : null;
+      const ev = evaluateTargetCore(goalId, sharedAvail, recMap, estimateWeight, goalRes, sharedSurplus);
       if (!ev || !ev.hasUnitIngs) {
+        const randWood = ev ? ev.needWood : 0;
+        const randGold = ev ? ev.needGold : 0;
+        const randResCheck = checkRecipeResources({ wood: randWood, gold: randGold }, goalRes);
+        combinedNeedWood += randWood;
+        combinedNeedGold += randGold;
+        if (sharedRes) sharedRes = subtractResources(sharedRes, randWood, randGold);
         goals.push({
           id: goalId,
           index: idx,
@@ -2712,7 +3051,13 @@ body.hud .hud-root {
           achieved: false,
           pct: 0,
           directReady: false,
+          readyNow: false,
           chainReady: false,
+          chainAffordable: false,
+          needWood: randWood,
+          needGold: randGold,
+          resCheck: randResCheck,
+          totalResCheck: randResCheck,
           missingLeaves: {},
           missingTotal: 0,
           nextStep: null,
@@ -2729,6 +3074,7 @@ body.hud .hud-root {
         if (afterAvail[k] < 0) afterAvail[k] = 0;
       }
       sharedAvail = afterAvail;
+      sharedSurplus = Object.assign({}, ev.leftoverSurplus || {});
 
       // Record non-common owned units consumed by this goal
       for (const [uid, prevCnt] of Object.entries(beforeAvail)) {
@@ -2744,7 +3090,7 @@ body.hud .hud-root {
       // Check if an earlier priority goal claimed a non-common owned unit this goal wanted
       let blockedBy = null;
       if (idx > 0) {
-        const indepEv = evaluateTargetCore(goalId, baseInv, recMap, estimateWeight);
+        const indepEv = evaluateTargetCore(goalId, baseInv, recMap, estimateWeight, resources);
         if (indepEv && indepEv.missingTotal < ev.missingTotal) {
           for (const [uid, claim] of claimedNonCommon.entries()) {
             if (claim.byIndex >= idx) continue;
@@ -2766,35 +3112,52 @@ body.hud .hud-root {
         if (!neededByGoal.has(nid)) neededByGoal.set(nid, idx);
       }
 
-      // Find best immediate "Next Step" craftable within this goal's allocated beforeAvail
+      // Derive "Next Step" directly from the selected plan tree (preserves sibling backtracking!)
       let nextStep = null;
       if (ev.directReady && !bannedSet.has(goalId)) {
-        nextStep = { id: goalId, isGoal: true };
+        nextStep = { id: goalId, isGoal: true, readyNow: ev.readyNow, resCheck: ev.resCheck, recipe: ev.recipe };
       } else {
+        const selectedNodes = [];
+        collectSelectedMissingNodes(ev.children, selectedNodes);
+        const seenStep = new Set();
         const candidates = [];
-        for (const nid of missingNodeIds) {
-          if (bannedSet.has(nid)) continue;
-          const subEv = evaluateTargetCore(nid, beforeAvail, recMap, estimateWeight);
-          if (subEv && subEv.directReady) {
-            candidates.push(nid);
+        for (const sn of selectedNodes) {
+          if (bannedSet.has(sn.id) || seenStep.has(sn.id)) continue;
+          if (canDirectCraftRecipe(sn.recipe, beforeAvail)) {
+            seenStep.add(sn.id);
+            const rc = checkRecipeResources(sn.recipe, goalRes);
+            candidates.push({ id: sn.id, readyNow: rc.affordable, resCheck: rc, recipe: sn.recipe });
           }
         }
         if (candidates.length > 0) {
           candidates.sort((a, b) => {
-            const ra = tierRank(units[a] ? units[a].tier : '');
-            const rb = tierRank(units[b] ? units[b].tier : '');
+            if (a.readyNow !== b.readyNow) return a.readyNow ? -1 : 1;
+            const ra = tierRank(units[a.id] ? units[a.id].tier : '');
+            const rb = tierRank(units[b.id] ? units[b.id].tier : '');
             if (ra !== rb) return rb - ra;
-            const wa = estimateWeight(a, new Set());
-            const wb = estimateWeight(b, new Set());
+            const wa = estimateWeight(a.id, new Set());
+            const wb = estimateWeight(b.id, new Set());
             if (wa !== wb) return wb - wa;
-            return a.localeCompare(b);
+            return a.id.localeCompare(b.id);
           });
-          nextStep = { id: candidates[0], isGoal: false };
+          nextStep = {
+            id: candidates[0].id,
+            isGoal: false,
+            readyNow: candidates[0].readyNow,
+            resCheck: candidates[0].resCheck,
+            recipe: candidates[0].recipe,
+          };
         }
       }
 
       for (const [mid, qty] of Object.entries(ev.missingLeaves)) {
         if (qty > 0) combinedMissing[mid] = (combinedMissing[mid] || 0) + qty;
+      }
+      combinedNeedWood += ev.needWood;
+      combinedNeedGold += ev.needGold;
+      // Reserve this goal's required resources before evaluating lower-priority goals!
+      if (sharedRes) {
+        sharedRes = subtractResources(sharedRes, ev.needWood, ev.needGold);
       }
 
       goals.push({
@@ -2804,7 +3167,13 @@ body.hud .hud-root {
         achieved: false,
         pct: ev.pct,
         directReady: ev.directReady,
+        readyNow: ev.readyNow,
         chainReady: ev.chainReady,
+        chainAffordable: ev.chainAffordable,
+        needWood: ev.needWood,
+        needGold: ev.needGold,
+        resCheck: ev.resCheck,
+        totalResCheck: ev.totalResCheck,
         missingLeaves: ev.missingLeaves,
         missingTotal: ev.missingTotal,
         nextStep,
@@ -2840,6 +3209,9 @@ body.hud .hud-root {
       pins: cleanPins,
       goals,
       combinedMissing,
+      combinedNeedWood,
+      combinedNeedGold,
+      combinedResCheck: checkRecipeResources({ wood: combinedNeedWood, gold: combinedNeedGold }, resources),
       leftover: sharedAvail,
       primaryGoal,
       primaryCommonStatus,
@@ -2852,12 +3224,16 @@ body.hud .hud-root {
     if (!recipe || !recipe.ingredients || recipe.ingredients.length === 0) return null;
 
     const afterInv = simulateCraft(baseInv, recipe);
-    const afterPlan = evaluatePlan(plan.pins, afterInv, ctx);
+    const afterCtx = ctx && ctx.resources
+      ? Object.assign({}, ctx, { resources: subtractResources(ctx.resources, recipe.wood, recipe.gold) })
+      : ctx;
+    const afterPlan = evaluatePlan(plan.pins, afterInv, afterCtx);
 
     let worstDeltaPct = 0;
     let worstMissingInc = 0;
     let hurtGoalId = null;
     let hurtGoalIdx = -1;
+    let hurtReason = 'material';
 
     for (let i = 0; i < plan.goals.length; i++) {
       const b = plan.goals[i];
@@ -2870,6 +3246,7 @@ body.hud .hud-root {
           worstMissingInc = Math.max(1, a.missingTotal);
           hurtGoalId = b.id;
           hurtGoalIdx = i;
+          hurtReason = 'material';
         }
         continue;
       }
@@ -2882,6 +3259,31 @@ body.hud .hud-root {
           worstMissingInc = dm;
           hurtGoalId = b.id;
           hurtGoalIdx = i;
+          hurtReason = 'material';
+        }
+      }
+    }
+
+    // If no unit-material harm occurred, check whether spending this recipe's gold/lumber
+    // breaks resource affordability for a pinned goal (skip if crafting this unit helps a goal!)
+    if (hurtGoalIdx === -1 && afterCtx && afterCtx.resources && ((recipe.wood || 0) > 0 || (recipe.gold || 0) > 0)) {
+      const isHelpfulUnit = !!(plan.neededByGoal && plan.neededByGoal.has(unitId));
+      if (!isHelpfulUnit) {
+        for (let i = 0; i < plan.goals.length; i++) {
+          const b = plan.goals[i];
+          const a = afterPlan.goals[i];
+          if (!b || !a || b.missingFromMap || b.achieved || a.achieved) continue;
+          const bRes = b.totalResCheck;
+          const aRes = a.totalResCheck;
+          if (!bRes || !aRes || !aRes.known) continue;
+          const brokeAfford = bRes.affordable && !aRes.affordable;
+          const worseShort = (aRes.shortWood > bRes.shortWood) || (aRes.shortGold > bRes.shortGold);
+          if (brokeAfford || worseShort) {
+            hurtGoalId = b.id;
+            hurtGoalIdx = i;
+            hurtReason = 'resource';
+            break;
+          }
         }
       }
     }
@@ -2889,6 +3291,7 @@ body.hud .hud-root {
     if (hurtGoalIdx >= 0) {
       return {
         kind: 'hurt',
+        reason: hurtReason,
         worstDeltaPct,
         worstMissingInc,
         hurtGoalId,
@@ -3028,11 +3431,16 @@ body.hud .hud-root {
       const u = unitsMap[id];
       if (!u) continue;
       const imp = impactMap ? impactMap.get(id) : null;
-      const score = imp && imp.kind === 'help' ? 2 : imp && imp.kind === 'hurt' ? 0 : 1;
-      items.push({ u, ev, impact: imp, score });
+      const isHurt = !!(imp && imp.kind === 'hurt');
+      const isHelp = !!(imp && imp.kind === 'help');
+      const affordable = ev.readyNow !== false;
+      items.push({ u, ev, impact: imp, isHurt, isHelp, affordable });
     }
     items.sort((a, b) => {
-      if (a.score !== b.score) return b.score - a.score;
+      // Never rank a goal-hurting craft ahead of a safe/helpful craft (even if the helpful craft is short on wood/gold!)
+      if (a.isHurt !== b.isHurt) return a.isHurt ? 1 : -1;
+      if (a.affordable !== b.affordable) return a.affordable ? -1 : 1;
+      if (a.isHelp !== b.isHelp) return a.isHelp ? -1 : 1;
       const ra = tierRank(a.u.tier);
       const rb = tierRank(b.u.tier);
       if (ra !== rb) return rb - ra;
@@ -3044,11 +3452,11 @@ body.hud .hud-root {
 
   let estimateLeafWeight = () => 1;
 
-  function evaluateTarget(uid, inv) {
-    return evaluateTargetCore(uid, inv, recipesByTarget, estimateLeafWeight);
+  function evaluateTarget(uid, inv, resources) {
+    return evaluateTargetCore(uid, inv, recipesByTarget, estimateLeafWeight, resources);
   }
 
-  function makePlannerCtx(bannedSet) {
+  function makePlannerCtx(bannedSet, resources) {
     return {
       units: catalog ? (catalog.units || {}) : {},
       recipesByTarget,
@@ -3056,6 +3464,7 @@ body.hud .hud-root {
       tierRank: t => (TIER_META[t] || TIER_META.token).rank,
       estimateWeight: estimateLeafWeight,
       commonIds,
+      resources: resources || null,
     };
   }
 
@@ -3122,7 +3531,10 @@ body.hud .hud-root {
         pendingConfirmTimer = setTimeout(() => clearPendingConfirm(true), 2250);
         const u = catalog && catalog.units ? catalog.units[unitId] : null;
         const gu = catalog && catalog.units ? catalog.units[impact.hurtGoalId] : null;
-        showToast(L().goalConfirmToast(u ? u.name : cmd, gu ? gu.name : impact.hurtGoalId));
+        const toastMsg = impact.reason === 'resource'
+          ? L().goalConfirmResToast(u ? u.name : cmd, gu ? gu.name : impact.hurtGoalId)
+          : L().goalConfirmToast(u ? u.name : cmd, gu ? gu.name : impact.hurtGoalId);
+        showToast(toastMsg);
         renderAll(true);
         return;
       }
@@ -3196,7 +3608,7 @@ body.hud .hud-root {
     $handHint.textContent = isLiveControlled() ? t.handHintLive : t.handHintSim;
   }
 
-  function renderStats(inv, bannedSet) {
+  function renderStats(inv, bannedSet, resources) {
     if (!catalog || !catalog.ready) {
       $statsStrip.innerHTML = '';
       return;
@@ -3208,7 +3620,25 @@ body.hud .hud-root {
     const armorCls = totalArmor >= 90 ? 'good' : totalArmor >= 40 ? 'warn' : '';
     const slowCls = maxSlow >= 40 ? 'good' : maxSlow >= 20 ? 'warn' : '';
     let html = `
-      <div class="stat-chip"><span class="k">${t.owned}</span><span class="v">${totalOwned}${t.unitUnit}</span></div>
+      <div class="stat-chip"><span class="k">${t.owned}</span><span class="v">${totalOwned}${t.unitUnit}</span></div>`;
+    if (resources && resources.live) {
+      if (typeof resources.gold === 'number') {
+        html += `<div class="stat-chip" title="${esc(t.goldLabel)}"><span class="k">🪙</span><span id="liveGoldVal" class="v">${resources.gold.toLocaleString()}</span></div>`;
+      }
+      if (typeof resources.lumber === 'number') {
+        html += `<div class="stat-chip" title="${esc(t.lumberLabel)}"><span class="k">🪵</span><span id="liveLumberVal" class="v">${resources.lumber.toLocaleString()}</span></div>`;
+      }
+    } else if (!isLiveControlled()) {
+      if (simResEnabled) {
+        html += `
+      <button type="button" class="stat-chip res-btn warn" data-sim-gold="1" title="${esc(t.goldLabel + ' · ' + t.resSimHint)}"><span class="k">🪙</span><span class="v">${simGold.toLocaleString()}</span></button>
+      <button type="button" class="stat-chip res-btn warn" data-sim-lumber="1" title="${esc(t.lumberLabel + ' · ' + t.resSimHint)}"><span class="k">🪵</span><span class="v">${simLumber.toLocaleString()}</span></button>
+      <button type="button" class="stat-chip res-btn" data-sim-res-toggle="1" title="${esc(t.resSimOff)}" aria-label="${esc(t.resSimOff)}" style="padding:3px 6px;">×</button>`;
+      } else {
+        html += `<button type="button" class="stat-chip res-btn" data-sim-res-toggle="1">${esc(t.resSimToggle)}</button>`;
+      }
+    }
+    html += `
       <div class="stat-chip ${armorCls}"><span class="k">${t.armorSum}</span><span class="v">-${totalArmor}</span></div>
       <div class="stat-chip ${slowCls}"><span class="k">${t.maxSlow}</span><span class="v">${maxSlow}%</span></div>
       <div class="stat-chip"><span class="k">${t.stun}</span><span class="v">${stunCount}${t.kindUnit}</span></div>
@@ -3242,6 +3672,19 @@ body.hud .hud-root {
       : '';
     html += `<div id="liveClockChip" class="stat-chip" style="${clockShow ? '' : 'display:none;'}" title="${esc(t.elapsed + ' ' + curStr + paceTip)}"><span class="k">⏱</span><span id="liveClockVal" class="v">${esc(curStr)}${paceTip ? `<span style="color:var(--muted);font-weight:500;font-size:10.5px;">${esc(paceTip)}</span>` : ''}</span></div>`;
     $statsStrip.innerHTML = html;
+  }
+
+  function updateResourceChipsInPlace() {
+    const res = getActiveResources();
+    if (!res || !res.live) return;
+    const $g = document.getElementById('liveGoldVal');
+    if ($g && typeof res.gold === 'number') $g.textContent = res.gold.toLocaleString();
+    const $l = document.getElementById('liveLumberVal');
+    if ($l && typeof res.lumber === 'number') $l.textContent = res.lumber.toLocaleString();
+    const $hg = document.getElementById('hudGoldVal');
+    if ($hg && typeof res.gold === 'number') $hg.textContent = fmtCompactNum(res.gold);
+    const $hl = document.getElementById('hudLumberVal');
+    if ($hl && typeof res.lumber === 'number') $hl.textContent = String(res.lumber);
   }
 
   function updateClockDisplay() {
@@ -3320,7 +3763,7 @@ body.hud .hud-root {
 
       const u = catalog.units[g.id];
       const tm = TIER_META[u.tier] || TIER_META.token;
-      const rowCls = 'goal-row' + (g.achieved ? ' achieved' : g.directReady ? ' direct' : '');
+      const rowCls = 'goal-row' + (g.achieved ? ' achieved' : g.readyNow ? ' direct' : '');
 
       let actionHtml = '';
       if (g.achieved) {
@@ -3334,7 +3777,7 @@ body.hud .hud-root {
         if (g.nextStep && catalog.units[g.nextStep.id]) {
           const nu = catalog.units[g.nextStep.id];
           const nChat = (nu.chat && nu.chat.length > 0) ? nu.chat[0] : '';
-          const nLbl = g.nextStep.isGoal ? t.goalCraftNow : t.goalNextLbl;
+          const nLbl = (g.nextStep.isGoal && g.nextStep.readyNow) ? t.goalCraftNow : t.goalNextLbl;
           parts.push(`
             <button class="next-chip" data-jump="${esc(nu.id)}" title="${esc(nu.fullName)}">
               ${iconHtml(nu, ver, true)}
@@ -3345,6 +3788,12 @@ body.hud .hud-root {
             const confirming = isConfirmingCraft(nu.id, nChat);
             const btnTxt = confirming ? t.goalConfirmBtn : '⚒';
             parts.push(`<button class="craft-btn ${confirming ? 'confirming' : ''}" data-craft="${esc(nChat)}" data-craft-uid="${esc(nu.id)}" title="${esc(nChat)}">${esc(btnTxt)}</button>`);
+          }
+          if (g.nextStep.resCheck && g.nextStep.resCheck.known && !g.nextStep.resCheck.affordable) {
+            const ns = [];
+            if (g.nextStep.resCheck.shortWood > 0) ns.push(`🪵−${g.nextStep.resCheck.shortWood}`);
+            if (g.nextStep.resCheck.shortGold > 0) ns.push(`🪙−${fmtCompactNum(g.nextStep.resCheck.shortGold)}`);
+            if (ns.length > 0) parts.push(`<span class="goal-note-chip res-short">${esc(ns.join(' '))}</span>`);
           }
         } else {
           const missList = Object.entries(g.missingLeaves)
@@ -3365,8 +3814,25 @@ body.hud .hud-root {
         }
         if (g.ev && g.ev.recipe) {
           const r = g.ev.recipe;
-          if (r.wood > 0) parts.push(`<span class="goal-note-chip">🪵${r.wood}</span>`);
-          if (r.gold > 0) parts.push(`<span class="goal-note-chip">🪙${r.gold.toLocaleString()}</span>`);
+          const trc = g.totalResCheck || checkRecipeResources({ wood: g.needWood, gold: g.needGold }, null);
+          if (g.needWood > 0) {
+            if (trc.lumberKnown) {
+              const cls = trc.shortWood === 0 ? 'res-ok' : 'res-short';
+              const txt = trc.shortWood === 0 ? `✓ 🪵${g.needWood}` : `🪵${trc.haveLumber}/${g.needWood}`;
+              parts.push(`<span class="goal-note-chip ${cls}">${esc(txt)}</span>`);
+            } else {
+              parts.push(`<span class="goal-note-chip">🪵${g.needWood}</span>`);
+            }
+          }
+          if (g.needGold > 0) {
+            if (trc.goldKnown) {
+              const cls = trc.shortGold === 0 ? 'res-ok' : 'res-short';
+              const txt = trc.shortGold === 0 ? `✓ 🪙${fmtCompactNum(g.needGold)}` : `🪙${fmtCompactNum(trc.haveGold)}/${fmtCompactNum(g.needGold)}`;
+              parts.push(`<span class="goal-note-chip ${cls}">${esc(txt)}</span>`);
+            } else {
+              parts.push(`<span class="goal-note-chip">🪙${fmtCompactNum(g.needGold)}</span>`);
+            }
+          }
           for (const c of (r.conditions || []).slice(0, 1)) {
             const cLabel = (t.conds && t.conds[c.tag]) ? t.conds[c.tag] : c.label;
             parts.push(`<span class="goal-note-chip">${esc(cLabel)}</span>`);
@@ -3383,7 +3849,7 @@ body.hud .hud-root {
             <span class="g-name">${esc(u.name)}</span>
           </button>
           <div class="goal-prog">
-            <div class="prog-bar"><div class="prog-fill" style="width:${g.pct}%;background:${g.achieved || g.directReady ? '#22c55e' : tm.color}"></div></div>
+            <div class="prog-bar"><div class="prog-fill" style="width:${g.pct}%;background:${g.achieved || g.readyNow ? '#22c55e' : tm.color}"></div></div>
             <span class="goal-pct">${g.pct}%</span>
           </div>
           <div class="goal-next-wrap">${actionHtml}</div>
@@ -3392,11 +3858,32 @@ body.hud .hud-root {
     }).join('');
 
     const combEntries = Object.entries(plan.combinedMissing).sort((a, b) => b[1] - a[1]);
+    const combResChips = [];
+    const crc = plan.combinedResCheck;
+    if (plan.combinedNeedWood > 0) {
+      if (crc && crc.lumberKnown) {
+        const cls = crc.shortWood === 0 ? 'res-ok' : 'res-short';
+        const txt = crc.shortWood === 0 ? `✓ 🪵${plan.combinedNeedWood}` : `🪵${crc.haveLumber}/${plan.combinedNeedWood} (−${crc.shortWood})`;
+        combResChips.push(`<span class="goal-note-chip ${cls}">${esc(txt)}</span>`);
+      } else {
+        combResChips.push(`<span class="goal-note-chip">🪵${plan.combinedNeedWood}</span>`);
+      }
+    }
+    if (plan.combinedNeedGold > 0) {
+      if (crc && crc.goldKnown) {
+        const cls = crc.shortGold === 0 ? 'res-ok' : 'res-short';
+        const txt = crc.shortGold === 0 ? `✓ 🪙${fmtCompactNum(plan.combinedNeedGold)}` : `🪙${fmtCompactNum(crc.haveGold)}/${fmtCompactNum(plan.combinedNeedGold)} (−${fmtCompactNum(crc.shortGold)})`;
+        combResChips.push(`<span class="goal-note-chip ${cls}">${esc(txt)}</span>`);
+      } else {
+        combResChips.push(`<span class="goal-note-chip">🪙${fmtCompactNum(plan.combinedNeedGold)}</span>`);
+      }
+    }
     let summaryHtml = '';
-    if (combEntries.length > 0) {
+    if (combEntries.length > 0 || (crc && crc.known && !crc.affordable)) {
       summaryHtml = `
         <div class="goal-summary-row">
           <span class="goal-sum-lbl">${esc(t.goalCombinedMiss)}</span>
+          ${combResChips.join('')}
           ${combEntries.map(([mid, qty]) => {
             const mu = catalog.units[mid];
             if (!mu) return '';
@@ -3408,6 +3895,7 @@ body.hud .hud-root {
       summaryHtml = `
         <div class="goal-summary-row">
           <span class="goal-sum-lbl" style="color:#4ade80;">${esc(t.goalAllReady)}</span>
+          ${combResChips.join('')}
         </div>`;
     }
 
@@ -3495,7 +3983,7 @@ body.hud .hud-root {
       const ev = evalMap.get(id);
       tierCounts[u.tier] = (tierCounts[u.tier] || 0) + 1;
       tierCounts.all = (tierCounts.all || 0) + 1;
-      if (ev && (ev.directReady || ev.chainReady)) {
+      if (ev && ev.craftableNow) {
         tierReady[u.tier] = (tierReady[u.tier] || 0) + 1;
         tierReady.all = (tierReady.all || 0) + 1;
       }
@@ -3520,7 +4008,7 @@ body.hud .hud-root {
 
   function matchesFilters(u, ev) {
     if (activeTier !== 'all' && u.tier !== activeTier) return false;
-    if (activeAttrs.has('ready') && !(ev && (ev.directReady || ev.chainReady))) return false;
+    if (activeAttrs.has('ready') && !(ev && ev.craftableNow)) return false;
     if (activeAttrs.has('fav') && !favorites.has(u.id)) return false;
     if (activeAttrs.has('magic') && u.dmgType !== 'magic' && u.dmgType !== 'both') return false;
     if (activeAttrs.has('phys') && u.dmgType !== 'phys' && u.dmgType !== 'both') return false;
@@ -3557,8 +4045,8 @@ body.hud .hud-root {
     for (const id of targetIds) {
       const u = catalog.units[id];
       const ev = evalMap.get(id);
-      if (ev && ev.directReady) totalDirect++;
-      else if (ev && ev.chainReady) totalChain++;
+      if (ev && ev.readyNow) totalDirect++;
+      else if (ev && ev.chainAffordable) totalChain++;
       if (!matchesFilters(u, ev)) continue;
       rows.push({ u, ev, owned: inv[id] || 0, banned: bannedSet.has(id) });
     }
@@ -3568,6 +4056,8 @@ body.hud .hud-root {
         const fa = favorites.has(a.u.id) ? 1 : 0;
         const fb = favorites.has(b.u.id) ? 1 : 0;
         if (fa !== fb) return fb - fa;
+        if (a.ev.readyNow !== b.ev.readyNow) return a.ev.readyNow ? -1 : 1;
+        if (a.ev.chainAffordable !== b.ev.chainAffordable) return a.ev.chainAffordable ? -1 : 1;
         if (a.ev.directReady !== b.ev.directReady) return a.ev.directReady ? -1 : 1;
         if (a.ev.pct !== b.ev.pct) return b.ev.pct - a.ev.pct;
         const ra = (TIER_META[a.u.tier] || TIER_META.token).rank;
@@ -3578,9 +4068,10 @@ body.hud .hud-root {
       if (sortBy === 'goal') {
         const ia = impactMap ? impactMap.get(a.u.id) : null;
         const ib = impactMap ? impactMap.get(b.u.id) : null;
-        const sa = ia && ia.kind === 'help' ? 3 : (a.ev.directReady && !(ia && ia.kind === 'hurt')) ? 2 : (ia && ia.kind === 'hurt') ? 0 : 1;
-        const sb = ib && ib.kind === 'help' ? 3 : (b.ev.directReady && !(ib && ib.kind === 'hurt')) ? 2 : (ib && ib.kind === 'hurt') ? 0 : 1;
+        const sa = ia && ia.kind === 'help' ? 3 : (a.ev.readyNow && !(ia && ia.kind === 'hurt')) ? 2 : (ia && ia.kind === 'hurt') ? 0 : 1;
+        const sb = ib && ib.kind === 'help' ? 3 : (b.ev.readyNow && !(ib && ib.kind === 'hurt')) ? 2 : (ib && ib.kind === 'hurt') ? 0 : 1;
         if (sa !== sb) return sb - sa;
+        if (a.ev.readyNow !== b.ev.readyNow) return a.ev.readyNow ? -1 : 1;
         if (a.ev.pct !== b.ev.pct) return b.ev.pct - a.ev.pct;
         const ra = (TIER_META[a.u.tier] || TIER_META.token).rank;
         const rb = (TIER_META[b.u.tier] || TIER_META.token).rank;
@@ -3617,22 +4108,41 @@ body.hud .hud-root {
     $unitGrid.innerHTML = rows.map(({ u, ev, owned, banned }) => {
       const tm = TIER_META[u.tier] || TIER_META.token;
       const impact = impactMap ? impactMap.get(u.id) : null;
+      const chainShort = ev.chainReady && !ev.chainAffordable;
       const cls = [
         'u-card',
         selectedUnitId === u.id ? 'selected' : '',
-        ev.directReady ? 'direct-ready' : ev.chainReady ? 'chain-ready' : '',
+        ev.readyNow ? 'direct-ready' : (ev.unitsReadyNeedRes || chainShort) ? 'res-short' : ev.chainAffordable ? 'chain-ready' : '',
         banned ? 'banned' : '',
       ].filter(Boolean).join(' ');
 
       const tags = [];
       if (impact && impact.kind === 'hurt') {
-        const hurtTxt = impact.worstDeltaPct < 0 ? t.goalTagHurt(impact.worstDeltaPct) : t.goalTagConsume;
+        const hurtTxt = impact.reason === 'resource'
+          ? t.goalTagResHurt
+          : (impact.worstDeltaPct < 0 ? t.goalTagHurt(impact.worstDeltaPct) : t.goalTagConsume);
         tags.push(`<span class="attr-mini goal-hurt">${esc(hurtTxt)}</span>`);
       } else if (impact && impact.kind === 'help') {
         tags.push(`<span class="attr-mini goal-help">${esc(impact.isGoal ? t.goalTagTarget : t.goalTagMat)}</span>`);
       }
       if (banned) tags.push(`<span class="attr-mini ban">${t.tagBan}</span>`);
       if (MAC_DESYNC_WARN_IDS.has(u.id)) tags.push(`<span class="attr-mini ban">${t.tagDesync}</span>`);
+      if (ev.directWood > 0 || ev.directGold > 0) {
+        const rc = ev.resCheck;
+        if (rc && rc.known && !rc.affordable) {
+          const sp = [];
+          if (rc.shortWood > 0) sp.push(`🪵−${rc.shortWood}`);
+          if (rc.shortGold > 0) sp.push(`🪙−${fmtCompactNum(rc.shortGold)}`);
+          tags.push(`<span class="attr-mini res-short">${esc(sp.join(' '))}</span>`);
+        } else {
+          const cp = [];
+          if (ev.directWood > 0) cp.push(`🪵${ev.directWood}`);
+          if (ev.directGold > 0) cp.push(`🪙${fmtCompactNum(ev.directGold)}`);
+          const allKnown = rc && ((ev.directWood === 0 || rc.lumberKnown) && (ev.directGold === 0 || rc.goldKnown));
+          const rCls = (allKnown && rc.affordable) ? 'res-ok' : 'res-cost';
+          tags.push(`<span class="attr-mini ${rCls}">${esc(cp.join(' '))}</span>`);
+        }
+      }
       if (u.dmgType === 'magic') tags.push(`<span class="attr-mini mag">${t.tagMag}</span>`);
       else if (u.dmgType === 'phys') tags.push(`<span class="attr-mini phy">${t.tagPhy}</span>`);
       else if (u.dmgType === 'both') tags.push(`<span class="attr-mini mag">${t.tagHyb}</span>`);
@@ -3643,11 +4153,13 @@ body.hud .hud-root {
 
       const progLabel = !ev.hasUnitIngs
         ? t.progSpecial
-        : ev.directReady
+        : ev.readyNow
           ? t.progDirect
-          : ev.chainReady
-            ? t.progChain
-            : `${ev.pct}%`;
+          : (ev.unitsReadyNeedRes || chainShort)
+            ? t.progResShort
+            : ev.chainAffordable
+              ? t.progChain
+              : `${ev.pct}%`;
 
       const primaryChat = (u.chat && u.chat.length > 0) ? u.chat[0] : '';
       const isHurt = !!(impact && impact.kind === 'hurt');
@@ -3718,7 +4230,7 @@ body.hud .hud-root {
     }).join('');
   }
 
-  function renderDetail(inv, evalMap, impactMap) {
+  function renderDetail(inv, evalMap, impactMap, resources) {
     if (!selectedUnitId || !catalog || !catalog.units[selectedUnitId]) {
       $detailPane.classList.add('hidden');
       return;
@@ -3808,30 +4320,73 @@ body.hud .hud-root {
               ${fmtCell(t.stun, delta.before.stunCount, delta.after.stunCount, delta.dStun, '')}
             </div>
             ${delta.hasLoss ? `<div class="whatif-warn">${esc(t.whatIfLossWarn)}</div>` : ''}
-            ${isHurt ? `<div class="whatif-warn">${esc(t.goalHurtBanner(hurtUnit || impact.hurtGoalId))}</div>` : ''}
-            <div class="whatif-note">${esc(t.whatIfNote)}</div>
+            ${isHurt ? `<div class="whatif-warn">${esc(impact.reason === 'resource' ? t.goalHurtResBanner(hurtUnit || impact.hurtGoalId) : t.goalHurtBanner(hurtUnit || impact.hurtGoalId))}</div>` : ''}
+            <div class="whatif-note">${esc(resources ? (resources.live ? t.whatIfNoteLiveRes : t.whatIfNoteSimRes) : t.whatIfNote)}</div>
           </div>`;
       }
     }
 
     if (ev) {
       const r = ev.recipe;
+      const rc = ev.resCheck || checkRecipeResources(r, resources);
+      const trc = ev.totalResCheck || checkRecipeResources({ wood: ev.needWood, gold: ev.needGold }, resources);
       const condChips = [];
-      if (r.wood > 0) condChips.push(`<span class="cond-chip">${t.wood} ${r.wood}</span>`);
-      if (r.gold > 0) condChips.push(`<span class="cond-chip">${t.gold} ${r.gold.toLocaleString()}</span>`);
+      if (r.wood > 0) {
+        if (rc.lumberKnown) {
+          const cls = rc.shortWood === 0 ? 'ok' : 'short';
+          const txt = rc.shortWood === 0
+            ? `${t.wood} ${r.wood} ✓`
+            : `${t.wood} ${rc.haveLumber}/${r.wood} (−${rc.shortWood})`;
+          condChips.push(`<span class="cond-chip ${cls}">${esc(txt)}</span>`);
+        } else {
+          condChips.push(`<span class="cond-chip">${t.wood} ${r.wood}</span>`);
+        }
+      }
+      if (r.gold > 0) {
+        if (rc.goldKnown) {
+          const cls = rc.shortGold === 0 ? 'ok' : 'short';
+          const txt = rc.shortGold === 0
+            ? `${t.gold} ${r.gold.toLocaleString()} ✓`
+            : `${t.gold} ${rc.haveGold.toLocaleString()}/${r.gold.toLocaleString()} (−${rc.shortGold.toLocaleString()})`;
+          condChips.push(`<span class="cond-chip ${cls}">${esc(txt)}</span>`);
+        } else {
+          condChips.push(`<span class="cond-chip">${t.gold} ${r.gold.toLocaleString()}</span>`);
+        }
+      }
+      if (ev.needWood > r.wood || ev.needGold > r.gold) {
+        const parts = [];
+        if (ev.needWood > 0) parts.push(`🪵${ev.needWood}`);
+        if (ev.needGold > 0) parts.push(`🪙${ev.needGold.toLocaleString()}`);
+        const tAllKnown = (ev.needWood === 0 || trc.lumberKnown) && (ev.needGold === 0 || trc.goldKnown);
+        const tCls = !trc.affordable ? 'short' : tAllKnown ? 'ok' : '';
+        condChips.push(`<span class="cond-chip ${tCls}">${esc(t.resTreeTotal)}: ${esc(parts.join(' · '))}</span>`);
+      }
       for (const c of (r.conditions || [])) {
         const cLabel = (t.conds && t.conds[c.tag]) ? t.conds[c.tag] : c.label;
         condChips.push(`<span class="cond-chip">⚠ ${esc(cLabel)}</span>`);
       }
 
       const missEntries = Object.entries(ev.missingLeaves);
+      let readyLineHtml = '';
+      if (missEntries.length === 0) {
+        const needResCheck = ev.directReady ? rc : trc;
+        const isShort = ev.directReady ? ev.unitsReadyNeedRes : (ev.chainReady && !ev.chainAffordable);
+        if (isShort && needResCheck.known) {
+          const sp = [];
+          if (needResCheck.shortWood > 0) sp.push(`🪵−${needResCheck.shortWood}`);
+          if (needResCheck.shortGold > 0) sp.push(`🪙−${needResCheck.shortGold.toLocaleString()}`);
+          readyLineHtml = `<div style="color:#fbbf24;font-weight:700;font-size:12px;">${esc(t.allReadyResShort(sp.join(' · ')))}</div>`;
+        } else {
+          readyLineHtml = `<div style="color:#4ade80;font-weight:700;font-size:12px;">${ev.directReady ? t.allReadyDirect : t.allReadySub}</div>`;
+        }
+      }
       const missHtml = missEntries.length > 0
         ? `<div class="missing-list">${missEntries.map(([mid, qty]) => {
             const mu = catalog.units[mid];
             if (!mu) return '';
             return `<div class="miss-chip" data-jump="${esc(mid)}">${iconHtml(mu, ver)}<span>${esc(mu.name)}</span><span class="mq">×${qty}</span></div>`;
           }).join('')}</div>`
-        : `<div style="color:#4ade80;font-weight:700;font-size:12px;">${ev.directReady ? t.allReadyDirect : t.allReadySub}</div>`;
+        : readyLineHtml;
 
       html += `
         <div class="d-section">
@@ -3878,7 +4433,7 @@ body.hud .hud-root {
     $detailBody.innerHTML = html;
   }
 
-  function renderHudView(inv, bannedSet, evalMap, plan, impactMap) {
+  function renderHudView(inv, bannedSet, evalMap, plan, impactMap, resources) {
     if (!hudMode) {
       $hudRoot.innerHTML = '';
       return;
@@ -3940,22 +4495,37 @@ body.hud .hud-root {
           const nu = catalog.units[g.nextStep.id];
           const nChat = (nu.chat && nu.chat.length > 0) ? nu.chat[0] : '';
           const conf = nChat && isConfirmingCraft(nu.id, nChat);
+          let nShort = '';
+          if (g.nextStep.resCheck && g.nextStep.resCheck.known && !g.nextStep.resCheck.affordable) {
+            const sp = [];
+            if (g.nextStep.resCheck.shortWood > 0) sp.push(`🪵−${g.nextStep.resCheck.shortWood}`);
+            if (g.nextStep.resCheck.shortGold > 0) sp.push(`🪙−${fmtCompactNum(g.nextStep.resCheck.shortGold)}`);
+            if (sp.length > 0) nShort = `<span class="attr-mini res-short">${esc(sp.join(' '))}</span>`;
+          }
           right = `
             <button class="next-chip" data-hud-jump="${esc(nu.id)}" title="${esc(nu.fullName)}">
               ${iconHtml(nu, ver, true)}
               <span class="nc-nm">${esc(nu.name)}</span>
             </button>
+            ${nShort}
             ${nChat ? `<button class="craft-btn ${conf ? 'confirming' : ''}" data-craft="${esc(nChat)}" data-craft-uid="${esc(nu.id)}">${esc(conf ? t.goalConfirmBtn : '⚒')}</button>` : ''}`;
+        } else if (g.needWood > 0 || g.needGold > 0) {
+          const trc = g.totalResCheck;
+          const rp = [];
+          if (g.needWood > 0) rp.push(`🪵${g.needWood}`);
+          if (g.needGold > 0) rp.push(`🪙${fmtCompactNum(g.needGold)}`);
+          const rCls = trc && !trc.affordable ? 'res-short' : '';
+          right = `<span class="goal-note-chip ${rCls}">${esc(rp.join(' '))}</span>`;
         }
         return `
-          <div class="goal-row ${g.achieved ? 'achieved' : g.directReady ? 'direct' : ''}" style="--tc:${tm.color};padding:3px 6px;">
+          <div class="goal-row ${g.achieved ? 'achieved' : g.readyNow ? 'direct' : ''}" style="--tc:${tm.color};padding:3px 6px;">
             <span class="goal-rank">${rankGlyph}</span>
             <button class="goal-unit-btn" data-hud-jump="${esc(u.id)}" style="max-width:118px;">
               ${iconHtml(u, ver, true)}
               <span class="g-name">${esc(u.name)}</span>
             </button>
             <div class="goal-prog" style="min-width:62px;flex:0 1 78px;">
-              <div class="prog-bar"><div class="prog-fill" style="width:${g.pct}%;background:${g.achieved || g.directReady ? '#22c55e' : tm.color}"></div></div>
+              <div class="prog-bar"><div class="prog-fill" style="width:${g.pct}%;background:${g.achieved || g.readyNow ? '#22c55e' : tm.color}"></div></div>
               <span class="goal-pct">${g.pct}%</span>
             </div>
             <div class="goal-next-wrap" style="flex:1 1 80px;">${right}</div>
@@ -3969,6 +4539,7 @@ body.hud .hud-root {
         </div>`;
     }
 
+    const prevTopIds = lastHudTop5.map(x => x.u.id).join(',');
     const top5 = rankHudTopCraftables(
       targetIds,
       catalog.units || {},
@@ -3978,9 +4549,14 @@ body.hud .hud-root {
       tier => (TIER_META[tier] || TIER_META.token).rank,
     );
     lastHudTop5 = top5;
+    const nextTopIds = top5.map(x => x.u.id).join(',');
     if (top5.length === 0) {
       hudFocusUnitId = null;
+      hudFocusStale = false;
     } else if (!hudFocusUnitId || !top5.some(x => x.u.id === hudFocusUnitId)) {
+      if (hudFocusUnitId && prevTopIds && prevTopIds !== nextTopIds) {
+        hudFocusStale = true;
+      }
       hudFocusUnitId = top5[0].u.id;
     }
 
@@ -3994,10 +4570,18 @@ body.hud .hud-root {
             badge += `<span class="attr-mini ban">${esc(t.tagDesync)}</span>`;
           }
           if (imp && imp.kind === 'hurt') {
-            const ht = imp.worstDeltaPct < 0 ? t.goalTagHurt(imp.worstDeltaPct) : t.goalTagConsume;
+            const ht = imp.reason === 'resource'
+              ? t.goalTagResHurt
+              : (imp.worstDeltaPct < 0 ? t.goalTagHurt(imp.worstDeltaPct) : t.goalTagConsume);
             badge += `<span class="attr-mini goal-hurt">${esc(ht)}</span>`;
           } else if (imp && imp.kind === 'help') {
             badge += `<span class="attr-mini goal-help">${esc(imp.isGoal ? t.goalTagTarget : t.goalTagMat)}</span>`;
+          }
+          if (item.ev && item.ev.unitsReadyNeedRes && item.ev.resCheck && item.ev.resCheck.known) {
+            const sp = [];
+            if (item.ev.resCheck.shortWood > 0) sp.push(`🪵−${item.ev.resCheck.shortWood}`);
+            if (item.ev.resCheck.shortGold > 0) sp.push(`🪙−${fmtCompactNum(item.ev.resCheck.shortGold)}`);
+            if (sp.length > 0) badge += `<span class="attr-mini res-short">${esc(sp.join(' '))}</span>`;
           }
           const chat = (u.chat && u.chat.length > 0) ? u.chat[0] : '';
           const isHurt = !!(imp && imp.kind === 'hurt');
@@ -4017,9 +4601,19 @@ body.hud .hud-root {
         }).join('')
       : `<div class="lib-empty">${esc(t.hudNoReady)}</div>`;
 
+    let hudResHtml = '';
+    if (resources) {
+      if (typeof resources.gold === 'number') {
+        hudResHtml += `<span class="hud-stat">🪙 <span id="hudGoldVal">${esc(fmtCompactNum(resources.gold))}</span></span>`;
+      }
+      if (typeof resources.lumber === 'number') {
+        hudResHtml += `<span class="hud-stat">🪵 <span id="hudLumberVal">${esc(String(resources.lumber))}</span></span>`;
+      }
+    }
     $hudRoot.innerHTML = `
       <div class="hud-top">
         <span class="conn-pill ${liveCls}" style="padding:2px 7px;font-size:10.5px;"><span class="dot"></span>${esc(liveLbl)}</span>
+        ${hudResHtml}
         <span class="hud-stat ${armorCls}">🛡 -${st.totalArmor}</span>
         <span class="hud-stat ${slowCls}">❄ ${st.maxSlow}%</span>
         <span id="hudClockChip" class="hud-stat" style="${clockShow ? '' : 'display:none;'}">${esc(clockTxt)}</span>
@@ -4270,8 +4864,16 @@ body.hud .hud-root {
   }
 
   function renderAll(force = false) {
+    // Never tear down the DOM under a pressed pointer on background polls (prevents swallowed ⚒ clicks!)
+    if (!force && pointerDown) {
+      deferredPollRender = true;
+      updateClockDisplay();
+      updateResourceChipsInPlace();
+      return;
+    }
     document.body.classList.toggle('hud', hudMode);
     const inv = getActiveInventory();
+    const resources = getActiveResources();
     const bannedSet = getBannedSet();
     const activePins = getActivePins();
     const guardKey = JSON.stringify([catalog ? catalog.version : '', inv, activePins]);
@@ -4282,22 +4884,51 @@ body.hud .hud-root {
     const confKey = pendingConfirm && Date.now() < pendingConfirm.expiresAt
       ? `${pendingConfirm.unitId}:${pendingConfirm.cmd}`
       : '';
-    // Note: matchElapsedSec is intentionally excluded from sig and updated via updateClockDisplay()
-    // so LIVE polling never triggers 1-second full planner recalculations or DOM resets!
+    // Note: matchElapsedSec is excluded from sig (updated via updateClockDisplay()),
+    // and live gold/lumber are updated in-place immediately with throttled full planner refresh
+    // so rapid gold ticks never thrash the DOM every 450ms or swallow clicks!
+    const liveCtrl = isLiveControlled();
+    const liveResKey = liveCtrl
+      ? `${liveState.gold === null ? 'n' : liveState.gold}:${liveState.lumber === null ? 'n' : liveState.lumber}`
+      : '';
     const sig = JSON.stringify([
       activeLang(), langPref, hudMode, hudFocusUnitId, libraryOpen, presetsRev,
       catalog ? catalog.version : '',
       liveState.inGame, liveState.attached, liveState.ownedTotal, liveState.sessionId,
       liveState.guardEnabled, liveState.guardActive, liveState.wc3MemMb, liveState.wc3HdWarning,
       liveState.gorosei, liveState.banned, liveState.matchMilestones,
-      simMode, inv, activePins, goalRailCollapsed, confKey, coachAlert,
+      simMode, liveCtrl ? false : simResEnabled, liveCtrl ? 0 : simGold, liveCtrl ? 0 : simLumber,
+      inv, activePins, goalRailCollapsed, confKey, coachAlert,
       activeTier, [...activeAttrs], searchQuery, sortBy, selectedUnitId, [...favorites],
     ]);
     if (!force && sig === lastRenderSig) {
       updateClockDisplay();
-      return;
+      if (liveCtrl && liveResKey !== lastLiveResKey) {
+        updateResourceChipsInPlace();
+        const nowMs = Date.now();
+        if (nowMs - lastResFullRenderAt < 1200) {
+          if (!resThrottleTimer) {
+            resThrottleTimer = setTimeout(() => {
+              resThrottleTimer = null;
+              renderAll(false);
+            }, 1250 - Math.min(1200, nowMs - lastResFullRenderAt));
+          }
+          return;
+        }
+        // Resource throttle window elapsed: proceed to full affordability refresh
+      } else {
+        return;
+      }
+    }
+    if (resThrottleTimer) {
+      clearTimeout(resThrottleTimer);
+      resThrottleTimer = null;
     }
     lastRenderSig = sig;
+    if (liveCtrl) {
+      lastLiveResKey = liveResKey;
+      lastResFullRenderAt = Date.now();
+    }
 
     const evalMap = new Map();
     const impactMap = new Map();
@@ -4315,39 +4946,11 @@ body.hud .hud-root {
         goalAchievedAt = nextAch;
       }
 
-      // Live Coach: 2-tick drop debounce + ignore empty snapshot + auto-dismiss on stat recovery
-      if (isLiveControlled()) {
-        const curStats = computeTeamStats(catalog.units || {}, inv);
-        if (curStats.totalOwned > 0) {
-          if (coachAlert
-            && curStats.totalArmor >= coachAlert.before.totalArmor
-            && curStats.maxSlow >= coachAlert.before.maxSlow
-          ) {
-            coachAlert = null;
-          }
-          const drop = detectCoachStatDrop(lastValidLiveStats, curStats);
-          if (drop) {
-            coachDropStreak += 1;
-            if (coachDropStreak >= 2) {
-              coachAlert = drop;
-              lastValidLiveStats = curStats;
-              coachDropStreak = 0;
-            }
-          } else {
-            coachDropStreak = 0;
-            lastValidLiveStats = curStats;
-          }
-        }
-      } else {
-        lastValidLiveStats = null;
-        coachDropStreak = 0;
-      }
-
       for (const id of targetIds) {
-        evalMap.set(id, evaluateTarget(id, inv));
+        evalMap.set(id, evaluateTarget(id, inv, resources));
       }
       if (activePins.length > 0) {
-        const ctx = makePlannerCtx(bannedSet);
+        const ctx = makePlannerCtx(bannedSet, resources);
         plan = evaluatePlan(activePins, inv, ctx);
         for (const id of targetIds) {
           const ev = evalMap.get(id);
@@ -4365,14 +4968,14 @@ body.hud .hud-root {
     }
 
     if (hudMode) {
-      renderHudView(inv, bannedSet, evalMap, plan, impactMap);
+      renderHudView(inv, bannedSet, evalMap, plan, impactMap, resources);
       renderLibraryModal(false);
       updateClockDisplay();
       return;
     }
 
     renderHeader();
-    renderStats(inv, bannedSet);
+    renderStats(inv, bannedSet, resources);
     renderCoachBanner();
     renderGoalRail(plan);
     renderHandDock(inv, plan);
@@ -4380,7 +4983,7 @@ body.hud .hud-root {
       renderFilterBars(evalMap);
     }
     renderGrid(inv, bannedSet, evalMap, impactMap);
-    renderDetail(inv, evalMap, impactMap);
+    renderDetail(inv, evalMap, impactMap, resources);
     renderLibraryModal(false);
     updateClockDisplay();
   }
@@ -4557,6 +5160,13 @@ body.hud .hud-root {
         }
         manualUnits = liveInv;
       }
+      const hasLiveG = typeof liveState.gold === 'number' && Number.isFinite(liveState.gold) && liveState.gold >= 0;
+      const hasLiveL = typeof liveState.lumber === 'number' && Number.isFinite(liveState.lumber) && liveState.lumber >= 0;
+      if (hasLiveG || hasLiveL) {
+        simResEnabled = true;
+        if (hasLiveG) simGold = Math.floor(liveState.gold);
+        if (hasLiveL) simLumber = Math.floor(liveState.lumber);
+      }
       simPins = serverPins.slice();
     } else {
       simPins = null;
@@ -4605,8 +5215,55 @@ body.hud .hud-root {
     }
   });
 
+  window.addEventListener('pointerdown', () => { pointerDown = true; }, true);
+  function releasePointer() {
+    if (!pointerDown) return;
+    pointerDown = false;
+    if (deferredPollRender) {
+      deferredPollRender = false;
+      setTimeout(() => renderAll(false), 0);
+    }
+  }
+  window.addEventListener('pointerup', releasePointer, true);
+  window.addEventListener('pointercancel', releasePointer, true);
+
+  $statsStrip.addEventListener('click', e => {
+    if (isLiveControlled()) return;
+    if (e.target.closest('[data-sim-res-toggle]')) {
+      simResEnabled = !simResEnabled;
+      renderAll(true);
+      return;
+    }
+    if (e.target.closest('[data-sim-gold]')) {
+      simGold = Math.min(999999, simGold + (e.shiftKey ? 5000 : 1000));
+      renderAll(true);
+      return;
+    }
+    if (e.target.closest('[data-sim-lumber]')) {
+      simLumber = Math.min(999, simLumber + (e.shiftKey ? 5 : 1));
+      renderAll(true);
+    }
+  });
+  $statsStrip.addEventListener('contextmenu', e => {
+    if (isLiveControlled() || !simResEnabled) return;
+    if (e.target.closest('[data-sim-gold]')) {
+      e.preventDefault();
+      simGold = Math.max(0, simGold - (e.shiftKey ? 5000 : 1000));
+      renderAll(true);
+      return;
+    }
+    if (e.target.closest('[data-sim-lumber]')) {
+      e.preventDefault();
+      simLumber = Math.max(0, simLumber - (e.shiftKey ? 5 : 1));
+      renderAll(true);
+    }
+  });
+
   $resetBtn.addEventListener('click', () => {
     manualUnits = {};
+    simResEnabled = false;
+    simGold = 5000;
+    simLumber = 5;
     renderAll(true);
     showToast(L().toastReset);
   });
@@ -4774,6 +5431,7 @@ body.hud .hud-root {
     if (e.key === 'ArrowDown' || e.code === 'KeyJ') {
       if (lastHudTop5.length > 0) {
         e.preventDefault();
+        hudFocusStale = false;
         const curIdx = Math.max(0, lastHudTop5.findIndex(x => x.u.id === hudFocusUnitId));
         const nextIdx = (curIdx + 1) % lastHudTop5.length;
         hudFocusUnitId = lastHudTop5[nextIdx].u.id;
@@ -4784,6 +5442,7 @@ body.hud .hud-root {
     } else if (e.key === 'ArrowUp' || e.code === 'KeyK') {
       if (lastHudTop5.length > 0) {
         e.preventDefault();
+        hudFocusStale = false;
         const curIdx = Math.max(0, lastHudTop5.findIndex(x => x.u.id === hudFocusUnitId));
         const prevIdx = (curIdx - 1 + lastHudTop5.length) % lastHudTop5.length;
         hudFocusUnitId = lastHudTop5[prevIdx].u.id;
@@ -4793,6 +5452,12 @@ body.hud .hud-root {
       }
     } else if (e.key === 'Enter') {
       if (e.repeat || tag === 'button') return;
+      if (hudFocusStale) {
+        // List reordered asynchronously — re-confirm focus with one arrow press before firing craft
+        hudFocusStale = false;
+        renderAll(true);
+        return;
+      }
       const cur = lastHudTop5.find(x => x.u.id === hudFocusUnitId) || lastHudTop5[0];
       if (cur && cur.u) {
         e.preventDefault();
@@ -4857,6 +5522,34 @@ body.hud .hud-root {
             serverPinsRev = rev;
             serverPins = data.pins.slice(0, 3);
           }
+        }
+        // Live Coach: evaluate stat drops strictly once per live poll tick (independent of UI renders/gold ticks)
+        if (catalog && catalog.ready && isLiveControlled()) {
+          const liveInv = getActiveInventory();
+          const curStats = computeTeamStats(catalog.units || {}, liveInv);
+          if (curStats.totalOwned > 0) {
+            if (coachAlert
+              && curStats.totalArmor >= coachAlert.before.totalArmor
+              && curStats.maxSlow >= coachAlert.before.maxSlow
+            ) {
+              coachAlert = null;
+            }
+            const drop = detectCoachStatDrop(lastValidLiveStats, curStats);
+            if (drop) {
+              coachDropStreak += 1;
+              if (coachDropStreak >= 2) {
+                coachAlert = drop;
+                lastValidLiveStats = curStats;
+                coachDropStreak = 0;
+              }
+            } else {
+              coachDropStreak = 0;
+              lastValidLiveStats = curStats;
+            }
+          }
+        } else if (!isLiveControlled()) {
+          lastValidLiveStats = null;
+          coachDropStreak = 0;
         }
         if (data.mapVersion && data.mapVersion !== lastCatalogVersion) {
           await loadCatalog();

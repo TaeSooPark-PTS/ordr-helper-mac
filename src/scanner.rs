@@ -63,6 +63,9 @@ pub struct ResolvedOffsets {
     pub player_start_loc_idx_offset: u64,
     pub player_slot_state_offset: u64,
     pub player_game_result_ref_offset: u64,
+    pub player_states_base_offset: Option<u64>,
+    pub player_state_stride: u64,
+    pub player_resource_divisor: i32,
     pub sync_int_id1_offset: u64,
     pub sync_int_value_offset: u64,
     pub player_techtree_offset: u64,
@@ -98,8 +101,13 @@ pub struct ResolvedOffsets {
 
 impl ResolvedOffsets {
     pub fn summary(&self) -> String {
+        let res_tag = if self.player_states_base_offset.is_some() {
+            "res=ok"
+        } else {
+            "res=off"
+        };
         format!(
-            "CGame=+{:#x} ({} ops), CUnitPool=+{:#x} ({} ops, sz={:#x}), vtbl=+{:#x}, objTbl=+{:#x}, scan={}ms",
+            "CGame=+{:#x} ({} ops), CUnitPool=+{:#x} ({} ops, sz={:#x}), vtbl=+{:#x}, objTbl=+{:#x}, {}, scan={}ms",
             self.rva_game_war3_ptr,
             self.game_war3_decrypt.ops.len(),
             self.rva_unit_pool_ptr,
@@ -107,6 +115,7 @@ impl ResolvedOffsets {
             self.expected_unit_size,
             self.rva_cunit_vtable,
             self.rva_object_table_ptr,
+            res_tag,
             self.scan_ms,
         )
     }
@@ -682,8 +691,22 @@ pub fn scan_warcraft_binary<P: AsRef<Path>>(path: P) -> Result<ResolvedOffsets, 
         .ok_or("failed to extract player_start_loc_idx_offset from GetPlayerStartLocation")?;
     let player_slot_state_offset = extract_mov_eax_rax_disp(&macho, fn_get_player_slot_state, 0x30)
         .ok_or("failed to extract player_slot_state_offset from GetPlayerSlotState")?;
-    let (player_game_result_ref_offset, sync_int_id1_offset, sync_int_value_offset) =
+    let (player_game_result_ref_offset, sync_int_id1_offset, sync_int_value_offset, get_sync_int_va) =
         extract_player_game_result_offsets(&macho, fn_remove_player)?;
+    let (player_states_base_offset, player_state_stride, player_resource_divisor) = natives
+        .get("GetPlayerState")
+        .copied()
+        .and_then(|fn_va| {
+            extract_player_state_offsets(
+                &macho,
+                fn_va,
+                get_sync_int_va,
+                player_game_result_ref_offset,
+                sync_int_id1_offset,
+            )
+        })
+        .map(|(base_off, stride, div)| (Some(base_off), stride, div))
+        .unwrap_or((None, 0, 1));
 
     // 12. Extract CPlayerWar3 -> CPlayerTechtree ability-availability hash table offsets
     let (
@@ -713,6 +736,9 @@ pub fn scan_warcraft_binary<P: AsRef<Path>>(path: P) -> Result<ResolvedOffsets, 
         player_start_loc_idx_offset,
         player_slot_state_offset,
         player_game_result_ref_offset,
+        player_states_base_offset,
+        player_state_stride,
+        player_resource_divisor,
         sync_int_id1_offset,
         sync_int_value_offset,
         player_techtree_offset,
@@ -1363,7 +1389,7 @@ fn extract_player_techtree_offsets(
 /// Extracts CPlayerWar3 game-result SyncInt offsets from JASS `RemovePlayer`:
 /// `RemovePlayer` tail-jumps to `CPlayerWar3::RemovePlayer(this, gameResult)` which checks
 /// `GetSyncInt(&player->gameResult) == PLAYER_GAME_RESULT_NEUTRAL (3)` before writing the new result.
-fn extract_player_game_result_offsets(macho: &MachO, fn_remove_player: u64) -> Result<(u64, u64, u64), String> {
+fn extract_player_game_result_offsets(macho: &MachO, fn_remove_player: u64) -> Result<(u64, u64, u64, u64), String> {
     let code = macho
         .slice_va(fn_remove_player, 0x38)
         .ok_or("slice RemovePlayer failed")?;
@@ -1458,7 +1484,285 @@ fn extract_player_game_result_offsets(macho: &MachO, fn_remove_player: u64) -> R
         game_result_ref_off,
         id1_off.ok_or("sync_int_id1_offset not found in GetSyncInt")?,
         val_off.ok_or("sync_int_value_offset not found in GetSyncInt")?,
+        get_sync_int_va,
     ))
+}
+
+/// Extracts CPlayerWar3 SyncInt `states[]` array base offset, stride, and gold/lumber divisor
+/// dynamically from JASS `GetPlayerState(player, state)`.
+/// Cross-verifies:
+/// 1) Exact `call GetSyncInt` matching the helper resolved from `RemovePlayer`.
+/// 2) Exact register chain for `base_off + state * stride` (no REX mismatch, signed imm8 bounds).
+/// 3) `base_off == player_game_result_ref_offset` (state 0) and `stride >= sync_int_id1_offset + 8`.
+/// 4) Exact `(state - 1) < 2` divisor register chain before `ret` (states 1=GOLD, 2=LUMBER -> /10).
+fn extract_player_state_offsets(
+    macho: &MachO,
+    fn_get_player_state: u64,
+    expected_get_sync_int_va: u64,
+    expected_state0_base: u64,
+    sync_int_id1_offset: u64,
+) -> Option<(u64, u64, i32)> {
+    let code = macho.slice_va(fn_get_player_state, 0x80)?;
+    parse_player_state_code(
+        code,
+        fn_get_player_state,
+        expected_get_sync_int_va,
+        expected_state0_base,
+        sync_int_id1_offset,
+    )
+}
+
+fn parse_player_state_code(
+    code: &[u8],
+    fn_va: u64,
+    expected_get_sync_int_va: u64,
+    expected_state0_base: u64,
+    sync_int_id1_offset: u64,
+) -> Option<(u64, u64, i32)> {
+    // Truncate scan at the function's first `ret` (`0xc3`) after prologue so we never bleed into next fn.
+    let fn_end = code.iter().position(|&b| b == 0xc3).map(|p| p + 1).unwrap_or(code.len());
+    let body = &code[..fn_end];
+    if body.len() < 12 {
+        return None;
+    }
+
+    // Iterate every candidate `call expected_get_sync_int_va` (`e8 <rel32>`) inside the function.
+    let mut call_pos = 0usize;
+    while call_pos + 5 <= body.len() {
+        if body[call_pos] == 0xe8 {
+            let rel = read_i32(body, call_pos + 1) as i64;
+            let dst = (fn_va as i64 + call_pos as i64 + 5 + rel) as u64;
+            if dst == expected_get_sync_int_va {
+                if let Some(found) = validate_player_state_call(
+                    body,
+                    call_pos,
+                    expected_state0_base,
+                    sync_int_id1_offset,
+                ) {
+                    return Some(found);
+                }
+            }
+        }
+        call_pos += 1;
+    }
+    None
+}
+
+fn validate_player_state_call(
+    body: &[u8],
+    call_idx: usize,
+    expected_state0_base: u64,
+    sync_int_id1_offset: u64,
+) -> Option<(u64, u64, i32)> {
+    let pre_start = call_idx.saturating_sub(32);
+    let pre = &body[pre_start..call_idx];
+
+    // 1. Extract base offset & register-verified stride before `call GetSyncInt`.
+    // Typical WC3 x86_64 sequence:
+    //   48 8d 04 40              lea rax, [rax + rax*2]   (dst=0, ×3)
+    //   48 8d 3c c1              lea rdi, [rcx + rax*8]   (idx=0 == mul_reg, scale=8 -> stride=24)
+    //   48 81 c7 80 01 00 00     add rdi, 0x180           (base=0x180)
+    let mut base_off: Option<u64> = None;
+    let mut mul_reg: Option<(u8, u64)> = None; // (reg_id 0..15, factor)
+    let mut lea_stride: Option<u64> = None;
+    let mut imul_reg: Option<(u8, u64)> = None;
+
+    let mut i = 0usize;
+    while i < pre.len() {
+        // `48 81 c7 <disp32>`: add rdi, imm32 (must be positive i32 in 0x40..=0x800)
+        if i + 7 <= pre.len() && pre[i] == 0x48 && pre[i + 1] == 0x81 && pre[i + 2] == 0xc7 {
+            let d = read_i32(pre, i + 3);
+            if (0x40..=0x800).contains(&d) {
+                base_off = Some(d as u64);
+            }
+            i += 7;
+            continue;
+        }
+        // `48 83 c7 <imm8>`: add rdi, sign-extended imm8 -> accept ONLY positive 0x40..=0x7f
+        if i + 4 <= pre.len() && pre[i] == 0x48 && pre[i + 1] == 0x83 && pre[i + 2] == 0xc7 {
+            let d = pre[i + 3] as i8;
+            if d >= 0x40 {
+                base_off = Some(d as u64);
+            }
+            i += 4;
+            continue;
+        }
+        // `48/49/4a/4b/4c/4d/4e/4f 8d <modrm> <sib> [disp8|disp32]`: lea r64, [base + idx*scale + disp]
+        if i + 4 <= pre.len() && (0x48..=0x4f).contains(&pre[i]) && pre[i + 1] == 0x8d {
+            let rex = pre[i];
+            let rex_r = ((rex >> 2) & 1) << 3;
+            let rex_x = ((rex >> 1) & 1) << 3;
+            let rex_b = (rex & 1) << 3;
+            let modrm = pre[i + 2];
+            let md = modrm >> 6;
+            let reg = ((modrm >> 3) & 7) | rex_r;
+            let rm = modrm & 7;
+            if rm == 4 && (md == 0 || md == 1 || md == 2) {
+                let sib = pre[i + 3];
+                let scale = 1u64 << (sib >> 6);
+                let idx_r = ((sib >> 3) & 7) | rex_x;
+                let base_r = (sib & 7) | rex_b;
+                let disp_len = match md {
+                    1 => 1usize,
+                    2 => 4usize,
+                    _ => 0usize,
+                };
+                if i + 4 + disp_len > pre.len() {
+                    break;
+                }
+                // Step A: `lea dst, [src + src*scale]` (same full 4-bit reg, scale >= 2, md == 0)
+                if md == 0 && base_r == idx_r && idx_r != 4 && scale >= 2 && reg != 7 {
+                    mul_reg = Some((reg, 1 + scale));
+                    i += 4;
+                    continue;
+                }
+                // Step B: `lea rdi, [base + idx*scale (+ disp)]` (dst == rdi(7), idx != rsp(4))
+                if reg == 7 && idx_r != 4 {
+                    if let Some((mreg, factor)) = mul_reg {
+                        if idx_r == mreg {
+                            lea_stride = Some(factor * scale);
+                        }
+                    } else if let Some((ireg, s)) = imul_reg {
+                        if idx_r == ireg && scale == 1 {
+                            lea_stride = Some(s);
+                        }
+                    } else if scale == 1 {
+                        // Direct unscaled index is invalid unless imul fed it
+                    }
+                    if md == 1 {
+                        let d = pre[i + 4] as i8;
+                        if d >= 0x40 {
+                            base_off = Some(d as u64);
+                        }
+                    } else if md == 2 {
+                        let d = read_i32(pre, i + 4);
+                        if (0x40..=0x800).contains(&d) {
+                            base_off = Some(d as u64);
+                        }
+                    }
+                    i += 4 + disp_len;
+                    continue;
+                }
+                i += 4 + disp_len;
+                continue;
+            }
+        }
+        // `48/49/4c/4d 6b <modrm> <imm8>`: imul r64, r64, sign-extended imm8
+        if i + 4 <= pre.len() && matches!(pre[i], 0x48 | 0x49 | 0x4c | 0x4d) && pre[i + 1] == 0x6b && (pre[i + 2] >> 6) == 3 {
+            let rex_r = ((pre[i] >> 2) & 1) << 3;
+            let dst_reg = ((pre[i + 2] >> 3) & 7) | rex_r;
+            let s = pre[i + 3] as i8;
+            if (16..=64).contains(&s) && s % 8 == 0 {
+                imul_reg = Some((dst_reg, s as u64));
+            }
+            i += 4;
+            continue;
+        }
+        i += 1;
+    }
+
+    let base_off = base_off?;
+    let stride = lea_stride?;
+    // Cross-verify against state 0 (PLAYER_STATE_GAME_RESULT) and SyncIntRef size!
+    if base_off != expected_state0_base {
+        return None;
+    }
+    let min_stride = sync_int_id1_offset.checked_add(8)?;
+    if !(16..=64).contains(&stride) || stride % 8 != 0 || stride < min_stride {
+        return None;
+    }
+
+    // 2. Verify exact `(state - 1) < 2` gold/lumber divisor chain after `call GetSyncInt` (before `ret`).
+    // Typical WC3 x86_64 sequence:
+    //   8d 4b ff      leal -1(%rbx), %ecx        (cmp_reg = ecx(1))
+    //   31 d2         xorl %edx, %edx
+    //   83 f9 02      cmpl $2, %ecx              (matches cmp_reg == 1)
+    //   0f 92 c2      setb %dl                   (flag_reg = edx(2))
+    //   8d 0c d2      leal (%rdx,%rdx,8), %ecx   (base=idx=flag_reg(2), dst=div_reg(1), mult=9)
+    //   83 c1 01      addl $1, %ecx              (matches div_reg(1), bias=+1 -> divisor=10)
+    //   99 f7 f9      cltd; idivl %ecx           (matches div_reg(1))
+    let post = body.get(call_idx + 5..)?;
+    let mut cmp_reg: Option<u8> = None;
+    let mut saw_cmp2 = false;
+    let mut flag_reg: Option<u8> = None;
+    let mut div_reg: Option<u8> = None;
+    let mut lea_mult: Option<i32> = None;
+    let mut add_bias: Option<i32> = None;
+    let mut saw_idiv = false;
+
+    let mut j = 0usize;
+    while j < post.len() {
+        if post[j] == 0xc3 {
+            break;
+        }
+        // `8d <mod=01 reg=r32 rm=base> 0xff`: leal -1(rbase), rdst (verifies state - 1 offset)
+        if cmp_reg.is_none()
+            && j + 3 <= post.len()
+            && post[j] == 0x8d
+            && (post[j + 1] >> 6) == 1
+            && (post[j + 1] & 7) != 4
+            && post[j + 2] == 0xff
+        {
+            cmp_reg = Some((post[j + 1] >> 3) & 7);
+            j += 3;
+            continue;
+        }
+        // `83 f8..ff 02`: cmpl $2, cmp_reg
+        if let Some(cr) = cmp_reg {
+            if !saw_cmp2 && j + 3 <= post.len() && post[j] == 0x83 && post[j + 1] == (0xf8 | cr) && post[j + 2] == 0x02 {
+                saw_cmp2 = true;
+                j += 3;
+                continue;
+            }
+        }
+        // `0f 92 c0..c3`: setb r8 (al/cl/dl/bl -> low 3-bit reg 0..3)
+        if saw_cmp2 && flag_reg.is_none() && j + 3 <= post.len() && post[j] == 0x0f && post[j + 1] == 0x92 && (0xc0..=0xc3).contains(&post[j + 2]) {
+            flag_reg = Some(post[j + 2] & 7);
+            j += 3;
+            continue;
+        }
+        // `8d <mod=00 reg=div rm=4> <sib>`: leal (flag, flag, scale), div_reg
+        if let Some(fr) = flag_reg {
+            if lea_mult.is_none() && j + 3 <= post.len() && post[j] == 0x8d && (post[j + 1] & 0xc7) == 0x04 {
+                let sib = post[j + 2];
+                let scale = 1i32 << (sib >> 6);
+                let base_r = sib & 7;
+                let idx_r = (sib >> 3) & 7;
+                if base_r == fr && idx_r == fr && scale >= 2 {
+                    div_reg = Some((post[j + 1] >> 3) & 7);
+                    lea_mult = Some(1 + scale);
+                    j += 3;
+                    continue;
+                }
+            }
+        }
+        // `83 c0..c7 <imm8>`: addl $imm8, div_reg (positive i8)
+        if let Some(dr) = div_reg {
+            if lea_mult.is_some() && add_bias.is_none() && j + 3 <= post.len() && post[j] == 0x83 && post[j + 1] == (0xc0 | dr) {
+                let b = post[j + 2] as i8;
+                if b > 0 {
+                    add_bias = Some(b as i32);
+                }
+                j += 3;
+                continue;
+            }
+            // `f7 f8..ff`: idivl div_reg
+            if add_bias.is_some() && j + 2 <= post.len() && post[j] == 0xf7 && post[j + 1] == (0xf8 | dr) {
+                saw_idiv = true;
+                break;
+            }
+        }
+        j += 1;
+    }
+
+    if !(saw_cmp2 && saw_idiv) {
+        return None;
+    }
+    let divisor = lea_mult?.checked_add(add_bias?)?;
+    if !(1..=100).contains(&divisor) {
+        return None;
+    }
+    Some((base_off, stride, divisor))
 }
 
 // MARK: - Byte Slice Helpers
@@ -1538,6 +1842,9 @@ mod tests {
         assert_eq!(off.player_start_loc_idx_offset, 0x4e8);
         assert_eq!(off.player_slot_state_offset, 0x4f0);
         assert_eq!(off.player_game_result_ref_offset, 0x180);
+        assert_eq!(off.player_states_base_offset, Some(0x180));
+        assert_eq!(off.player_state_stride, 0x18);
+        assert_eq!(off.player_resource_divisor, 10);
         assert_eq!(off.sync_int_id1_offset, 0x0c);
         assert_eq!(off.sync_int_value_offset, 0xd0);
         assert_eq!(off.player_techtree_offset, 0x638);
@@ -1562,5 +1869,61 @@ mod tests {
 
         assert_eq!(off.game_war3_decrypt.eval(0xf59488586529eb6b), 0);
         assert!(!off.unit_pool_decrypt.ops.is_empty());
+    }
+
+    #[test]
+    fn player_state_extractor_validates_bytes_and_rejects_bad_target() {
+        // Exact x86_64 instruction bytes from macOS WC3 GetPlayerState (0x100950080..0x1009500c6)
+        let bytes: &[u8] = &[
+            0x55, 0x48, 0x89, 0xe5, 0x53, 0x50, 0x89, 0xf3,
+            0xe8, 0xa3, 0x44, 0xfd, 0xff, 0x48, 0x89, 0xc1,
+            0x31, 0xc0, 0x48, 0x85, 0xc9, 0x74, 0x46, 0x83,
+            0xfb, 0x19, 0x77, 0x41, 0x89, 0xd8, 0x48, 0x8d,
+            0x04, 0x40, 0x48, 0x8d, 0x3c, 0xc1, 0x48, 0x81,
+            0xc7, 0x80, 0x01, 0x00, 0x00, 0xe8, 0xae, 0x91,
+            0x72, 0xff, 0x8d, 0x4b, 0xff, 0x31, 0xd2, 0x83,
+            0xf9, 0x02, 0x0f, 0x92, 0xc2, 0x8d, 0x0c, 0xd2,
+            0x83, 0xc1, 0x01, 0x99, 0xf7, 0xf9, 0xc3,
+        ];
+        assert_eq!(
+            parse_player_state_code(bytes, 0x100950080, 0x100079260, 0x180, 0x0c),
+            Some((0x180, 0x18, 10))
+        );
+        // Wrong GetSyncInt target must be rejected
+        assert_eq!(parse_player_state_code(bytes, 0x100950080, 0x100079999, 0x180, 0x0c), None);
+        // Mismatched state-0 base (RemovePlayer vs GetPlayerState) must be rejected
+        assert_eq!(parse_player_state_code(bytes, 0x100950080, 0x100079260, 0x198, 0x0c), None);
+        // Stride smaller than sync_int_id1_offset + 8 must be rejected
+        assert_eq!(parse_player_state_code(bytes, 0x100950080, 0x100079260, 0x180, 0x14), None);
+        // Truncated function without idiv must be rejected
+        assert_eq!(parse_player_state_code(&bytes[..52], 0x100950080, 0x100079260, 0x180, 0x0c), None);
+
+        // REX.B mismatch (`49 8d 04 40` -> lea rax, [r8 + rax*2] is NOT ×3!) must be rejected
+        let mut bad_rex = bytes.to_vec();
+        bad_rex[30] = 0x49;
+        assert_eq!(parse_player_state_code(&bad_rex, 0x100950080, 0x100079260, 0x180, 0x0c), None);
+
+        // Negative disp8 (`48 83 c7 80` = add rdi, -128) must be rejected
+        let mut neg_imm8 = bytes.to_vec();
+        neg_imm8[38] = 0x48;
+        neg_imm8[39] = 0x83;
+        neg_imm8[40] = 0xc7;
+        neg_imm8[41] = 0x80;
+        neg_imm8[42] = 0x90;
+        neg_imm8[43] = 0x90;
+        neg_imm8[44] = 0x90;
+        assert_eq!(parse_player_state_code(&neg_imm8, 0x100950080, 0x100079260, 0x80, 0x0c), None);
+
+        // Missing `leal -1(%rbx), %ecx` (`state - 1 < 2` predicate) must be rejected
+        let mut no_pred = bytes.to_vec();
+        no_pred[50] = 0x90;
+        no_pred[51] = 0x90;
+        no_pred[52] = 0x90;
+        assert_eq!(parse_player_state_code(&no_pred, 0x100950080, 0x100079260, 0x180, 0x0c), None);
+
+        // Early `ret` (`0xc3`) before `idiv` must stop scanning and reject
+        let mut early_ret = bytes.to_vec();
+        early_ret[60] = 0xc3;
+        assert_eq!(parse_player_state_code(&early_ret, 0x100950080, 0x100079260, 0x180, 0x0c), None);
     }
 }
