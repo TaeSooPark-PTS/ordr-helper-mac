@@ -40,7 +40,9 @@ function run(argv) {
   var env = new Function(
     i18nSrc + '\n' + plannerSrc + '\n' +
     'return { I18N, computeTeamStats, simulateCraft, computeCraftStatDelta, ' +
-    'makeLeafWeightEstimator, evaluateRecipeCore, evaluateTargetCore, evaluatePlan, evaluateCraftImpact };'
+    'makeLeafWeightEstimator, evaluateRecipeCore, evaluateTargetCore, evaluatePlan, evaluateCraftImpact, ' +
+    'formatDurationMMSS, encodeBuildCode, decodeBuildCode, checkBuildCompatibility, ' +
+    'deriveSmartTemplates, extractClearBuildPins, detectCoachStatDrop, rankHudTopCraftables };'
   )();
 
   function assert(cond, msg) {
@@ -198,6 +200,100 @@ function run(argv) {
   assert(planMissingMap.goals[0].missingFromMap, 'Unknown pin marked missingFromMap');
   assertEq(planMissingMap.goals[1].pct, 100, 'Second valid pin still evaluated');
 
-  return 'OK: 10 planner & 4-language I18N test suites passed';
+  // 11) Build share code encode/decode (including underscore 4CC like H_01) & map compatibility check
+  var code = env.encodeBuildCode(['g1', 'g2', 'g1', 'bad!'], '물리 조합');
+  assertEq(code, '', 'encodeBuildCode rejects non-4CC synthetic IDs cleanly');
+  var codeReal = env.encodeBuildCode(['H_01', 'H092', 'H_01', 'H091', 'h003'], '방깎|추천');
+  assertEq(codeReal, 'ORDR1:H_01,H092,H091|방깎 추천', 'encodeBuildCode allows underscore 4CC, dedups, caps at 3');
+  var dec = env.decodeBuildCode(codeReal);
+  assertEq(dec, { pins: ['H_01', 'H092', 'H091'], name: '방깎 추천' }, 'decodeBuildCode round-trip');
+  assert(env.decodeBuildCode('BAD:H099') === null, 'Reject bad prefix');
+  assert(env.decodeBuildCode('ORDR1:H099,bad!') === null, 'Reject invalid 4CC in code');
+  var compat = env.checkBuildCompatibility(['g1', 'ZZZZ', 'rnd'], units, recMap);
+  assertEq(compat.valid, ['g1'], 'Only craftable unit in current map is valid');
+  assertEq(compat.missing, ['ZZZZ', 'rnd'], 'Unknown and random-only flagged incompatible');
+  assert(!compat.compatible, 'Partial compatibility sets compatible=false');
+
+  // 12) Deep nested alternative sub-recipe, empty sub-recipe, sibling backtracking & order independence
+  // Case A: T -> S, S -> X | C, X -> A | B, owned B:1 => 100% chainReady!
+  var deepRecMap = new Map([
+    ['X', [
+      { target: 'X', qty: 1, ingredients: [{ id: 'A', qty: 1 }] },
+      { target: 'X', qty: 1, ingredients: [{ id: 'B', qty: 1 }] },
+    ]],
+    ['S', [
+      { target: 'S', qty: 1, ingredients: [{ id: 'X', qty: 1 }] },
+      { target: 'S', qty: 1, ingredients: [{ id: 'C', qty: 1 }] },
+    ]],
+    ['T', [{ target: 'T', qty: 1, ingredients: [{ id: 'S', qty: 1 }] }]],
+  ]);
+  var evDeep = env.evaluateTargetCore('T', { B: 1 }, deepRecMap, env.makeLeafWeightEstimator(deepRecMap));
+  assertEq(evDeep.pct, 100, 'Deep nested alternative recipe resolves to 100%');
+  assert(evDeep.chainReady, 'Deep nested alternative recipe achieves chainReady');
+  assertEq(evDeep.leftover.B, 0, 'Deep nested alternative consumes B cleanly');
+
+  // Case B: Empty/random-only sub-recipe X must NEVER evaluate to 100%!
+  var emptySubMap = new Map([
+    ['X', [{ target: 'X', qty: 1, ingredients: [] }]],
+    ['S', [
+      { target: 'S', qty: 1, ingredients: [{ id: 'X', qty: 1 }, { id: 'A', qty: 1 }] },
+      { target: 'S', qty: 1, ingredients: [{ id: 'C', qty: 1 }] },
+    ]],
+    ['T', [{ target: 'T', qty: 1, ingredients: [{ id: 'S', qty: 1 }] }]],
+  ]);
+  var evEmptySub = env.evaluateTargetCore('T', { A: 1 }, emptySubMap, env.makeLeafWeightEstimator(emptySubMap));
+  assert(evEmptySub.pct < 100 && !evEmptySub.chainReady && evEmptySub.missingTotal > 0, 'Empty sub-recipe X cannot yield 100%');
+
+  // Case C: Sibling backtracking (T -> S + A, S -> A | B, owned A:1, B:1 => 100% instead of 50%!)
+  var sibMap = new Map([
+    ['S', [
+      { target: 'S', qty: 1, ingredients: [{ id: 'A', qty: 1 }] },
+      { target: 'S', qty: 1, ingredients: [{ id: 'B', qty: 1 }] },
+    ]],
+    ['T', [{ target: 'T', qty: 1, ingredients: [{ id: 'S', qty: 1 }, { id: 'A', qty: 1 }] }]],
+  ]);
+  var evSib = env.evaluateTargetCore('T', { A: 1, B: 1 }, sibMap, env.makeLeafWeightEstimator(sibMap));
+  assertEq(evSib.pct, 100, 'Sibling backtracking picks S->B so sibling A stays available');
+  assert(evSib.chainReady && evSib.missingTotal === 0, 'Sibling backtracking reaches 100% with 0 missing');
+
+  // Case D: Alternative recipe ordering must produce identical % (order-independent min leaf weight)
+  var ord1 = new Map([
+    ['S', [
+      { target: 'S', qty: 1, ingredients: [{ id: 'A', qty: 1 }] },
+      { target: 'S', qty: 1, ingredients: [{ id: 'B', qty: 4 }] },
+    ]],
+    ['T', [{ target: 'T', qty: 1, ingredients: [{ id: 'S', qty: 1 }, { id: 'C', qty: 1 }] }]],
+  ]);
+  var ord2 = new Map([
+    ['S', [
+      { target: 'S', qty: 1, ingredients: [{ id: 'B', qty: 4 }] },
+      { target: 'S', qty: 1, ingredients: [{ id: 'A', qty: 1 }] },
+    ]],
+    ['T', [{ target: 'T', qty: 1, ingredients: [{ id: 'S', qty: 1 }, { id: 'C', qty: 1 }] }]],
+  ]);
+  var pOrd1 = env.evaluateTargetCore('T', { S: 1 }, ord1, env.makeLeafWeightEstimator(ord1)).pct;
+  var pOrd2 = env.evaluateTargetCore('T', { S: 1 }, ord2, env.makeLeafWeightEstimator(ord2)).pct;
+  assertEq(pOrd1, pOrd2, 'Alternative recipe order independence');
+
+  // 13) Live Coach stat-drop detector & duration formatter
+  assertEq(env.formatDurationMMSS(842), '14:02', 'MM:SS formatting');
+  assert(env.detectCoachStatDrop({ totalOwned: 5, totalArmor: 50, maxSlow: 30 }, { totalOwned: 5, totalArmor: 45, maxSlow: 30 }) === null, 'Small drop ignored');
+  var drop = env.detectCoachStatDrop({ totalOwned: 5, totalArmor: 80, maxSlow: 40 }, { totalOwned: 4, totalArmor: 55, maxSlow: 25 });
+  assert(drop && drop.dArmor === 25 && drop.dSlow === 15, 'Significant armor/slow drop detected');
+
+  // 14) Smart templates, clear-build extraction, and HUD Top-5 prioritization
+  var tpls = env.deriveSmartTemplates(units, recMap, function(t){ return rankMap[t] || 0; });
+  assert(tpls.phys.length >= 1 && tpls.magic.length >= 1, 'Smart templates auto-derived');
+  var memMap = new Map([['100g', 'g1'], ['200g', 'g2'], ['100c', 'c1']]);
+  var restored = env.extractClearBuildPins(['100c', '100g', '200g'], memMap, units, recMap, function(t){ return rankMap[t] || 0; });
+  assertEq(restored, ['g2', 'g1'], 'Clear restore extracts highest-tier craftable units');
+
+  var evalMapHud = new Map();
+  Object.keys(units).forEach(function(id){ var e = env.evaluateTargetCore(id, invStep, recMap, est); if (e) evalMapHud.set(id, e); });
+  var impMapHud = new Map([['u1', impU1], ['u2', impU2]]);
+  var hudTop = env.rankHudTopCraftables(['u1', 'u2', 'r1'], units, evalMapHud, impMapHud, new Set(), function(t){ return rankMap[t] || 0; });
+  assert(hudTop.length === 2 && hudTop[0].u.id === 'u1' && hudTop[1].u.id === 'u2', 'HUD Top-5 ranks helpful u1 ahead of hurting u2');
+
+  return 'OK: 14 planner, HUD, coach, build-library & 4-language I18N test suites passed';
 }
 EOF

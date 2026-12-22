@@ -47,6 +47,9 @@ pub struct Snapshot {
     pub guard_enabled: bool,
     pub guard_active: bool,
     pub ui_lang: String,
+    pub match_elapsed_sec: u64,
+    pub match_elapsed_partial: bool,
+    pub match_milestones: Vec<(String, u64)>,
 }
 
 impl Default for Snapshot {
@@ -79,6 +82,9 @@ impl Default for Snapshot {
             guard_enabled: true,
             guard_active: false,
             ui_lang: "ko".into(),
+            match_elapsed_sec: 0,
+            match_elapsed_partial: false,
+            match_milestones: Vec::new(),
         }
     }
 }
@@ -918,6 +924,9 @@ impl WC3Reader {
             guard_enabled: true,
             guard_active: false,
             ui_lang: "ko".into(),
+            match_elapsed_sec: 0,
+            match_elapsed_partial: false,
+            match_milestones: Vec::new(),
         }
     }
 }

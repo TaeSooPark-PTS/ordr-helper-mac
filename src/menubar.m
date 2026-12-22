@@ -12,6 +12,7 @@ static BOOL g_open_window_on_launch = YES;
 
 static const UInt32 kHotKeyOverlayId = 1;
 static const UInt32 kHotKeyClickThroughId = 2;
+static const UInt32 kHotKeyHudId = 3;
 
 NSString *const kLocalHelperURL = @"http://127.0.0.1:25625/helper";
 NSString *const kTmoHelperURL = @"https://tmo.gg/g/ord/build-helper";
@@ -19,6 +20,8 @@ NSString *const kAutoChatPrefKey = @"ORDRHelperAutoChatEnabled";
 NSString *const kGuardPrefKey = @"ORDRHelperGuardEnabled";
 NSString *const kOverlayAlphaPrefKey = @"ORDRHelperOverlayAlpha";
 NSString *const kOverlayFramePrefKey = @"ORDRHelperOverlayFrame";
+NSString *const kOverlayHudFramePrefKey = @"ORDRHelperOverlayHudFrame";
+NSString *const kOverlayHudModePrefKey = @"ORDRHelperOverlayHudMode";
 NSString *const kQuickCmdsPrefKey = @"ORDRHelperQuickCommands";
 NSString *const kAppSupportRelDir = @"Library/Application Support/ordr_helper_mac";
 NSString *const kClearsRelPath = @"Library/Application Support/ordr_helper_mac/clears.json";
@@ -136,6 +139,8 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
     self.overlayAlpha = load_saved_overlay_alpha();
     self.overlayClickThrough = NO;
+    self.overlayHudMode = [[NSUserDefaults standardUserDefaults] boolForKey:kOverlayHudModePrefKey];
+    self.overlaySwitchingMode = NO;
     self.quickCommands = load_quick_commands();
     self.clearRows = @[];
 
@@ -190,6 +195,13 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
         if (RegisterEventHotKey((UInt32)kVK_ANSI_T, (UInt32)(cmdKey | optionKey), id2, GetApplicationEventTarget(), 0, &ref2) == noErr) {
             self.hotKeyClickThroughRef = ref2;
         }
+
+        // Option+Cmd+G -> Toggle Compact HUD Overlay (isolated so O/T remain active even if G conflicts)
+        EventHotKeyID id3 = { 'ORDR', kHotKeyHudId };
+        EventHotKeyRef ref3 = NULL;
+        if (RegisterEventHotKey((UInt32)kVK_ANSI_G, (UInt32)(cmdKey | optionKey), id3, GetApplicationEventTarget(), 0, &ref3) == noErr) {
+            self.hotKeyHudRef = ref3;
+        }
     }
 }
 
@@ -201,6 +213,10 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
     if (self.hotKeyClickThroughRef) {
         UnregisterEventHotKey(self.hotKeyClickThroughRef);
         self.hotKeyClickThroughRef = NULL;
+    }
+    if (self.hotKeyHudRef) {
+        UnregisterEventHotKey(self.hotKeyHudRef);
+        self.hotKeyHudRef = NULL;
     }
     if (self.hotKeyHandler) {
         RemoveEventHandler(self.hotKeyHandler);
@@ -216,6 +232,8 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
             [self openOverlay];
         }
         [self toggleOverlayClickThrough:nil];
+    } else if (hkId == kHotKeyHudId) {
+        [self toggleOverlayHudMode:nil];
     }
 }
 
@@ -234,16 +252,17 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
 }
 
 - (void)windowDidMove:(NSNotification *)notification {
-    if (notification.object == self.overlayPanel && self.overlayPanel) {
-        [[NSUserDefaults standardUserDefaults] setObject:NSStringFromRect(self.overlayPanel.frame)
-                                                  forKey:kOverlayFramePrefKey];
+    if (notification.object == self.overlayPanel && self.overlayPanel && !self.overlaySwitchingMode) {
+        [self saveCurrentOverlayFrame];
     }
 }
 
 - (void)windowDidResize:(NSNotification *)notification {
-    if (notification.object == self.overlayPanel && self.overlayPanel) {
-        [[NSUserDefaults standardUserDefaults] setObject:NSStringFromRect(self.overlayPanel.frame)
-                                                  forKey:kOverlayFramePrefKey];
+    if (notification.object == self.overlayPanel && self.overlayPanel && !self.overlaySwitchingMode) {
+        [self saveCurrentOverlayFrame];
+        if (!self.overlayHudMode && self.overlayQuickBarContainer) {
+            [self populateQuickButtonsInContainer:self.overlayQuickBarContainer height:24.0];
+        }
     }
 }
 
@@ -268,6 +287,12 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
                                                      keyEquivalent:@""];
     self.overlayToggleMenuItem.target = self;
     [menu addItem:self.overlayToggleMenuItem];
+
+    self.overlayHudMenuItem = [[NSMenuItem alloc] initWithTitle:ordr_tr(@"컴팩트 HUD 모드 (⌥⌘G)", @"Compact HUD Mode (⌥⌘G)", @"コンパクトHUD (⌥⌘G)", @"迷你 HUD 模式 (⌥⌘G)")
+                                                         action:@selector(toggleOverlayHudMode:)
+                                                  keyEquivalent:@""];
+    self.overlayHudMenuItem.target = self;
+    [menu addItem:self.overlayHudMenuItem];
 
     self.overlayClickThroughMenuItem = [[NSMenuItem alloc] initWithTitle:ordr_tr(@"오버레이 클릭 투과 (OFF · ⌥⌘T)", @"Overlay Click-Through (OFF · ⌥⌘T)", @"クリック透過 (OFF · ⌥⌘T)", @"悬浮窗鼠标穿透 (关 · ⌥⌘T)")
                                                                   action:@selector(toggleOverlayClickThrough:)
@@ -486,22 +511,30 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
     [c1 addSubview:self.winOffsetLabel];
     [root addSubview:card1];
 
-    // Action Row: On-Demand Overlay (⌥⌘O) + Browser Open
-    self.winOverlayBtn = make_button(NSMakeRect(16, 156, 206, 34),
-                                     ordr_tr(@"오버레이 열기 (⌥⌘O)", @"Open Overlay (⌥⌘O)", @"オーバーレイを開く (⌥⌘O)", @"打开悬浮窗 (⌥⌘O)"),
+    // Action Row: On-Demand Overlay (⌥⌘O) + Compact HUD (⌥⌘G) + Browser Open
+    self.winOverlayBtn = make_button(NSMakeRect(16, 156, 142, 34),
+                                     ordr_tr(@"오버레이 (⌥⌘O)", @"Overlay (⌥⌘O)", @"オーバーレイ", @"悬浮窗 (⌥⌘O)"),
                                      self,
                                      @selector(toggleOverlay:));
     self.winOverlayBtn.controlSize = NSControlSizeLarge;
-    self.winOverlayBtn.font = [NSFont systemFontOfSize:12.5 weight:NSFontWeightSemibold];
+    self.winOverlayBtn.font = [NSFont systemFontOfSize:12.0 weight:NSFontWeightSemibold];
     self.winOverlayBtn.bezelColor = [NSColor controlAccentColor];
     [root addSubview:self.winOverlayBtn];
 
-    NSButton *openWebBtn = make_button(NSMakeRect(230, 156, 166, 34),
-                                       ordr_tr(@"브라우저로 열기", @"Open in Browser", @"ブラウザで開く", @"在浏览器中打开"),
+    self.winHudBtn = make_button(NSMakeRect(164, 156, 108, 34),
+                                 ordr_tr(@"HUD (⌥⌘G)", @"HUD (⌥⌘G)", @"HUD (⌥⌘G)", @"HUD (⌥⌘G)"),
+                                 self,
+                                 @selector(toggleOverlayHudMode:));
+    self.winHudBtn.controlSize = NSControlSizeLarge;
+    self.winHudBtn.font = [NSFont systemFontOfSize:12.0 weight:NSFontWeightSemibold];
+    [root addSubview:self.winHudBtn];
+
+    NSButton *openWebBtn = make_button(NSMakeRect(278, 156, 118, 34),
+                                       ordr_tr(@"브라우저 열기", @"Browser", @"ブラウザ", @"浏览器打开"),
                                        self,
                                        @selector(openLocalHelper:));
     openWebBtn.controlSize = NSControlSizeLarge;
-    openWebBtn.font = [NSFont systemFontOfSize:12.5 weight:NSFontWeightMedium];
+    openWebBtn.font = [NSFont systemFontOfSize:12.0 weight:NSFontWeightMedium];
     [root addSubview:openWebBtn];
 
     // Overlay Quick Controls (Opacity + Click-through ⌥⌘T)

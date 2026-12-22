@@ -79,7 +79,7 @@ impl Default for MapCatalog {
             icon_count: 0,
             extract_ms: 0,
             from_cache: false,
-            catalog_json: r#"{"ready":false,"mapName":"","mapLabel":"","version":"","units":{},"recipes":[]}"#.to_string(),
+            catalog_json: r#"{"apiVersion":1,"ready":false,"mapName":"","mapLabel":"","version":"","units":{},"recipes":[]}"#.to_string(),
             status_line: "맵 스캔 대기 중 (ORDR*.w3x 자동 탐색)".to_string(),
             error: None,
         }
@@ -706,7 +706,7 @@ fn build_combined_catalog_json(
     recipes_json: &str,
 ) -> String {
     let mut out = String::with_capacity(units_json.len() + recipes_json.len() + 256);
-    out.push_str(r#"{"ready":true,"mapName":""#);
+    out.push_str(r#"{"apiVersion":1,"ready":true,"mapName":""#);
     out.push_str(&escape_json(map_name));
     out.push_str(r#"","mapLabel":""#);
     out.push_str(&escape_json(map_label));
