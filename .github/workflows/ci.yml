@@ -41,13 +41,20 @@ jobs:
       - name: Bundle app
         run: UNIVERSAL=1 sh bundle.sh "$RUNNER_TEMP/ordr_helper_mac.app"
 
-      - name: Check bundle layout
+      - name: Check safety invariants & bundle layout
         run: |
           app="$RUNNER_TEMP/ordr_helper_mac.app"
           test -x "$app/Contents/MacOS/ordr-helper-mac"
           test -f "$app/Contents/Library/LaunchAgents/com.ordrhelper.mac.agent.plist"
           version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
           test "$version" = "$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)"
+          # Zero external crates & read-only Mach VM invariants
+          test "$(grep -c '^\[\[package\]\]' Cargo.lock)" = "1"
+          if grep -nE 'vm_write|vm_protect|vm_allocate' src/machvm.c; then exit 1; fi
+          # Universal 2 binary size budget (< 2.5 MB)
+          bytes=$(stat -f%z "$app/Contents/MacOS/ordr-helper-mac")
+          echo "Universal binary size: $bytes bytes"
+          test "$bytes" -lt 2621440
 
       - name: Smoke test headless bridge
         run: |

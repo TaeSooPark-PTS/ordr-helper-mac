@@ -2,6 +2,7 @@ mod clears;
 mod json;
 mod map_extract;
 mod pins;
+mod presets;
 mod reader;
 mod rules;
 mod scanner;
@@ -345,6 +346,9 @@ fn main() {
     let shared = Arc::new(RwLock::new(Snapshot::default()));
     let shared_catalog = Arc::new(RwLock::new(MapCatalog::default()));
     let shared_pins = Arc::new(pins::PinStore::new_default());
+    let shared_presets = Arc::new(presets::PresetStore::new_default());
+    let default_clears_path = PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into()))
+        .join("Library/Application Support/ordr_helper_mac/clears.json");
     let _ = SHARED_SNAP.set(Arc::clone(&shared));
 
     let postchat_handler = Arc::new(move |snap: &Snapshot, cmd: &str| -> PostChatOutcome {
@@ -373,6 +377,8 @@ fn main() {
         Arc::clone(&shared),
         Arc::clone(&shared_catalog),
         Arc::clone(&shared_pins),
+        Arc::clone(&shared_presets),
+        default_clears_path,
         postchat_handler,
     ) {
         Ok(srv) => {
@@ -426,9 +432,6 @@ fn main() {
                         unsafe { menubar_set_session_guard(if guard_active { 1 } else { 0 }) };
                     }
                 }
-                if let Ok(mut guard) = shared_bg.write() {
-                    *guard = snap.clone();
-                }
 
                 // Auto-detect & extract ORDR*.w3x map on startup, on entering/exiting a match,
                 // on manual rescan, or every ~5 seconds when a newer map lands in Maps/Download.
@@ -441,12 +444,15 @@ fn main() {
                         if headless {
                             eprintln!("[ordr_helper_mac] {}", updated_cat.status_line);
                         }
+                        tracker.set_current_map_label(&updated_cat.map_label);
                         if let Ok(mut cg) = catalog_bg.write() {
                             *cg = updated_cat.clone();
                         }
                     }
                 }
 
+                // Observe match state BEFORE publishing elapsed time & milestones so the first tick
+                // of a brand-new session never exposes the previous session's elapsed clock.
                 if let Some(ev) = tracker.observe(&snap) {
                     if headless {
                         eprintln!(
@@ -460,6 +466,19 @@ fn main() {
                     }
                     clears_note = Some(format!("✓ 자동 저장됨 · {}", ev.summary_line));
                     note_ticks = 20;
+                }
+                if snap.in_game {
+                    let (elapsed_sec, partial) = tracker.current_elapsed_info();
+                    snap.match_elapsed_sec = elapsed_sec;
+                    snap.match_elapsed_partial = partial;
+                    snap.match_milestones = tracker.current_milestones();
+                } else {
+                    snap.match_elapsed_sec = 0;
+                    snap.match_elapsed_partial = false;
+                    snap.match_milestones.clear();
+                }
+                if let Ok(mut guard) = shared_bg.write() {
+                    *guard = snap.clone();
                 }
 
                 if MANUAL_CLEAR_REQUESTED.swap(false, Ordering::Relaxed) {

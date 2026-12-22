@@ -1,16 +1,21 @@
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::Duration;
 
-use crate::json::escape_json;
+use crate::json::{escape_json, parse_json, JsonVal};
 use crate::map_extract::{is_safe_fourcc, MapCatalog};
 use crate::pins::{parse_pins_segment, PinStore};
+use crate::presets::{
+    format_presets_response, ClearInsightsCache, PresetError, PresetStore,
+};
 use crate::reader::Snapshot;
 
 pub const DEFAULT_PORT: u16 = 25625;
+pub const API_VERSION: u32 = 1;
 
 /// Embedded self-contained local ORDR mix helper UI (0 external network dependencies).
 const HELPER_UI_HTML: &str = include_str!("helper_ui.html");
@@ -19,6 +24,8 @@ const HELPER_UI_HTML: &str = include_str!("helper_ui.html");
 const MAX_CONNECTIONS: usize = 32;
 /// Upper bound on request head size (request line + headers).
 const MAX_REQUEST_BYTES: usize = 8 * 1024;
+/// Upper bound on JSON POST body size for local endpoints.
+const MAX_BODY_BYTES: usize = 4 * 1024;
 
 const ALLOWED_ORIGINS: [&str; 2] = ["https://tmo.gg", "https://www.tmo.gg"];
 
@@ -42,6 +49,8 @@ impl LocalServer {
         shared: Arc<RwLock<Snapshot>>,
         catalog: Arc<RwLock<MapCatalog>>,
         pins: Arc<PinStore>,
+        presets: Arc<PresetStore>,
+        clears_path: PathBuf,
         on_postchat: PostChatHandler,
     ) -> Result<Self, String> {
         let listener = TcpListener::bind(("127.0.0.1", port))
@@ -54,6 +63,7 @@ impl LocalServer {
         let stop_flag = Arc::new(AtomicBool::new(false));
         let stop_bg = Arc::clone(&stop_flag);
         let active = Arc::new(AtomicUsize::new(0));
+        let insights_cache = Arc::new(ClearInsightsCache::new(clears_path));
 
         thread::Builder::new()
             .name("tmo-http".into())
@@ -79,11 +89,22 @@ impl LocalServer {
                     let snap_ref = Arc::clone(&shared);
                     let cat_ref = Arc::clone(&catalog);
                     let pins_ref = Arc::clone(&pins);
+                    let presets_ref = Arc::clone(&presets);
+                    let insights_ref = Arc::clone(&insights_cache);
                     let chat_ref = Arc::clone(&on_postchat);
                     // If spawning fails the closure (and `guard`) is dropped, releasing the slot.
                     let _ = thread::Builder::new().name("tmo-http-conn".into()).spawn(move || {
                         let _guard = guard;
-                        handle_client(stream, bound_port, &snap_ref, &cat_ref, &pins_ref, &chat_ref);
+                        handle_client(
+                            stream,
+                            bound_port,
+                            &snap_ref,
+                            &cat_ref,
+                            &pins_ref,
+                            &presets_ref,
+                            &insights_ref,
+                            &chat_ref,
+                        );
                     });
                 }
             })
@@ -124,27 +145,104 @@ impl Drop for ActiveGuard {
     }
 }
 
-/// Reads until the end of the request head (`\r\n\r\n`), EOF, timeout or the size limit.
-fn read_request_head(stream: &mut TcpStream) -> Option<Vec<u8>> {
+enum HeadReadError {
+    Empty,
+    TooLarge,
+    Incomplete,
+    Timeout,
+}
+
+enum BodyReadError {
+    TooLarge,
+    Truncated,
+    Timeout,
+}
+
+struct ParsedHttpHead {
+    head: Vec<u8>,
+    body_prefix: Vec<u8>,
+}
+
+/// Strictly reads until `\r\n\r\n` within `MAX_REQUEST_BYTES`, preserving any body bytes already
+/// received in the same TCP packet. Rejects oversized (>8 KiB), incomplete, or timed-out heads.
+fn read_request_head(stream: &mut TcpStream) -> Result<ParsedHttpHead, HeadReadError> {
     let mut buf = Vec::with_capacity(1024);
     let mut chunk = [0u8; 2048];
     loop {
         match stream.read(&mut chunk) {
-            Ok(0) => break,
+            Ok(0) => {
+                return if buf.is_empty() {
+                    Err(HeadReadError::Empty)
+                } else {
+                    Err(HeadReadError::Incomplete)
+                };
+            }
             Ok(n) => {
                 buf.extend_from_slice(&chunk[..n]);
-                if buf.windows(4).any(|w| w == b"\r\n\r\n") || buf.len() >= MAX_REQUEST_BYTES {
-                    break;
+                if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let split = pos + 4;
+                    if split > MAX_REQUEST_BYTES {
+                        return Err(HeadReadError::TooLarge);
+                    }
+                    let body_prefix = buf.split_off(split);
+                    return Ok(ParsedHttpHead { head: buf, body_prefix });
+                }
+                if buf.len() >= MAX_REQUEST_BYTES {
+                    return Err(HeadReadError::TooLarge);
                 }
             }
-            Err(_) => break,
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock || e.kind() == std::io::ErrorKind::TimedOut => {
+                return if buf.is_empty() {
+                    Err(HeadReadError::Empty)
+                } else {
+                    Err(HeadReadError::Timeout)
+                };
+            }
+            Err(_) => {
+                return if buf.is_empty() {
+                    Err(HeadReadError::Empty)
+                } else {
+                    Err(HeadReadError::Incomplete)
+                };
+            }
         }
     }
-    if buf.is_empty() {
-        None
-    } else {
-        Some(buf)
+}
+
+/// Reads the remaining `Content-Length` body bytes after `body_prefix`, bounded by `MAX_BODY_BYTES`.
+fn read_exact_body(
+    stream: &mut TcpStream,
+    prefix: &[u8],
+    content_len: usize,
+) -> Result<Vec<u8>, BodyReadError> {
+    if content_len > MAX_BODY_BYTES {
+        return Err(BodyReadError::TooLarge);
     }
+    let mut body = Vec::with_capacity(content_len);
+    let take = prefix.len().min(content_len);
+    body.extend_from_slice(&prefix[..take]);
+    let mut chunk = [0u8; 1024];
+    while body.len() < content_len {
+        let rem = content_len - body.len();
+        let to_read = rem.min(chunk.len());
+        match stream.read(&mut chunk[..to_read]) {
+            Ok(0) => return Err(BodyReadError::Truncated),
+            Ok(n) => body.extend_from_slice(&chunk[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock || e.kind() == std::io::ErrorKind::TimedOut => {
+                return Err(BodyReadError::Timeout);
+            }
+            Err(_) => return Err(BodyReadError::Truncated),
+        }
+    }
+    Ok(body)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ContentLengthState {
+    Absent,
+    Valid(usize),
+    Invalid,
+    Overflow,
 }
 
 /// `true` only for loopback host names, compared exactly (port optional). Rejects look-alikes such
@@ -193,16 +291,34 @@ fn handle_client(
     shared: &Arc<RwLock<Snapshot>>,
     catalog: &Arc<RwLock<MapCatalog>>,
     pins: &Arc<PinStore>,
+    presets: &Arc<PresetStore>,
+    insights_cache: &Arc<ClearInsightsCache>,
     on_postchat: &PostChatHandler,
 ) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
 
-    let Some(raw) = read_request_head(&mut stream) else {
-        return;
+    let parsed_head = match read_request_head(&mut stream) {
+        Ok(h) => h,
+        Err(HeadReadError::Empty) => return,
+        Err(HeadReadError::TooLarge) => {
+            write_response(&mut stream, "431 Request Header Fields Too Large", ALLOWED_ORIGINS[0], r#"{"error":"Header too large"}"#);
+            let _ = stream.shutdown(Shutdown::Both);
+            return;
+        }
+        Err(HeadReadError::Timeout) => {
+            write_response(&mut stream, "408 Request Timeout", ALLOWED_ORIGINS[0], r#"{"error":"Request timeout"}"#);
+            let _ = stream.shutdown(Shutdown::Both);
+            return;
+        }
+        Err(HeadReadError::Incomplete) => {
+            write_response(&mut stream, "400 Bad Request", ALLOWED_ORIGINS[0], r#"{"error":"Malformed request"}"#);
+            let _ = stream.shutdown(Shutdown::Both);
+            return;
+        }
     };
-    let req = String::from_utf8_lossy(&raw);
+    let req = String::from_utf8_lossy(&parsed_head.head);
     let mut lines = req.split("\r\n");
     let Some(first) = lines.next() else { return };
     let mut parts = first.split_whitespace();
@@ -213,6 +329,8 @@ fn handle_client(
     let mut host = None;
     let mut origin = None;
     let mut has_local_hdr = false;
+    let mut cl_state = ContentLengthState::Absent;
+    let mut has_transfer_encoding = false;
     for line in lines {
         if line.is_empty() {
             break;
@@ -226,6 +344,19 @@ fn handle_client(
                 origin = Some(val.to_string());
             } else if kl == "x-ordr-local" && val == "1" {
                 has_local_hdr = true;
+            } else if kl == "transfer-encoding" {
+                has_transfer_encoding = true;
+            } else if kl == "content-length" {
+                if !matches!(cl_state, ContentLengthState::Absent) {
+                    cl_state = ContentLengthState::Invalid;
+                } else if val.is_empty() || !val.bytes().all(|b| b.is_ascii_digit()) {
+                    cl_state = ContentLengthState::Invalid;
+                } else {
+                    match val.parse::<usize>() {
+                        Ok(n) => cl_state = ContentLengthState::Valid(n),
+                        Err(_) => cl_state = ContentLengthState::Overflow,
+                    }
+                }
             }
         }
     }
@@ -295,6 +426,125 @@ fn handle_client(
             let _ = stream.shutdown(Shutdown::Both);
             return;
         }
+        if path == "/api/presets/save" {
+            let origin_ok = origin
+                .as_deref()
+                .map(|o| is_local_ui_origin(o, bound_port))
+                .unwrap_or(false);
+            if !origin_ok || !has_local_hdr {
+                write_response(
+                    &mut stream,
+                    "403 Forbidden",
+                    &reply_origin,
+                    r#"{"error":"Local UI origin required"}"#,
+                );
+                let _ = stream.shutdown(Shutdown::Both);
+                return;
+            }
+            if has_transfer_encoding {
+                write_response(
+                    &mut stream,
+                    "501 Not Implemented",
+                    &reply_origin,
+                    r#"{"error":"Transfer-Encoding not supported"}"#,
+                );
+                let _ = stream.shutdown(Shutdown::Both);
+                return;
+            }
+            let clen = match cl_state {
+                ContentLengthState::Absent => {
+                    write_response(
+                        &mut stream,
+                        "411 Length Required",
+                        &reply_origin,
+                        r#"{"error":"Content-Length required"}"#,
+                    );
+                    let _ = stream.shutdown(Shutdown::Both);
+                    return;
+                }
+                ContentLengthState::Invalid => {
+                    write_response(
+                        &mut stream,
+                        "400 Bad Request",
+                        &reply_origin,
+                        r#"{"error":"Invalid Content-Length"}"#,
+                    );
+                    let _ = stream.shutdown(Shutdown::Both);
+                    return;
+                }
+                ContentLengthState::Overflow => {
+                    write_response(
+                        &mut stream,
+                        "413 Payload Too Large",
+                        &reply_origin,
+                        r#"{"error":"Body too large"}"#,
+                    );
+                    let _ = stream.shutdown(Shutdown::Both);
+                    return;
+                }
+                ContentLengthState::Valid(n) if n > MAX_BODY_BYTES => {
+                    write_response(
+                        &mut stream,
+                        "413 Payload Too Large",
+                        &reply_origin,
+                        r#"{"error":"Body too large"}"#,
+                    );
+                    let _ = stream.shutdown(Shutdown::Both);
+                    return;
+                }
+                ContentLengthState::Valid(n) => n,
+            };
+            match read_exact_body(&mut stream, &parsed_head.body_prefix, clen) {
+                Ok(body_bytes) => {
+                    handle_save_preset(&mut stream, &reply_origin, &body_bytes, presets, insights_cache);
+                }
+                Err(BodyReadError::TooLarge) => {
+                    write_response(
+                        &mut stream,
+                        "413 Payload Too Large",
+                        &reply_origin,
+                        r#"{"error":"Body too large"}"#,
+                    );
+                }
+                Err(BodyReadError::Timeout) => {
+                    write_response(
+                        &mut stream,
+                        "408 Request Timeout",
+                        &reply_origin,
+                        r#"{"error":"Body read timeout"}"#,
+                    );
+                }
+                Err(BodyReadError::Truncated) => {
+                    write_response(
+                        &mut stream,
+                        "400 Bad Request",
+                        &reply_origin,
+                        r#"{"error":"Incomplete body"}"#,
+                    );
+                }
+            }
+            let _ = stream.shutdown(Shutdown::Both);
+            return;
+        }
+        if let Some(raw_id) = path.strip_prefix("/api/presets/delete/") {
+            let origin_ok = origin
+                .as_deref()
+                .map(|o| is_local_ui_origin(o, bound_port))
+                .unwrap_or(false);
+            if !origin_ok || !has_local_hdr {
+                write_response(
+                    &mut stream,
+                    "403 Forbidden",
+                    &reply_origin,
+                    r#"{"error":"Local UI origin required"}"#,
+                );
+                let _ = stream.shutdown(Shutdown::Both);
+                return;
+            }
+            handle_delete_preset(&mut stream, &reply_origin, raw_id, presets, insights_cache);
+            let _ = stream.shutdown(Shutdown::Both);
+            return;
+        }
     }
 
     // Legacy / TMO.GG compatible GET /warcraft3/postchat/:cmd
@@ -359,7 +609,28 @@ fn handle_client(
             let body = catalog
                 .read()
                 .map(|c| c.catalog_json.clone())
-                .unwrap_or_else(|_| r#"{"ready":false,"units":{},"recipes":[]}"#.to_string());
+                .unwrap_or_else(|_| r#"{"apiVersion":1,"ready":false,"units":{},"recipes":[]}"#.to_string());
+            write_response(&mut stream, "200 OK", &reply_origin, &body);
+        }
+        ("GET", "/api/presets") => {
+            // Protect personal presets & clear history from external allowed origins (such as tmo.gg).
+            let local_origin_ok = origin
+                .as_deref()
+                .map(|o| is_local_ui_origin(o, bound_port))
+                .unwrap_or(true);
+            if !local_origin_ok || !has_local_hdr {
+                write_response(
+                    &mut stream,
+                    "403 Forbidden",
+                    &reply_origin,
+                    r#"{"error":"Local UI access required"}"#,
+                );
+                let _ = stream.shutdown(Shutdown::Both);
+                return;
+            }
+            let list = presets.list();
+            let insights = insights_cache.get();
+            let body = format_presets_response(&list, &insights);
             write_response(&mut stream, "200 OK", &reply_origin, &body);
         }
         ("GET", "/api/live") => {
@@ -374,7 +645,8 @@ fn handle_client(
         }
         ("GET", "/status") => {
             let body = format!(
-                r#"{{"client":"native","version":"{}","isSignin":false,"modules":[{{"id":"warcraft3","version":"1.1.0.0"}}]}}"#,
+                r#"{{"apiVersion":{},"client":"native","version":"{}","isSignin":false,"modules":[{{"id":"warcraft3","version":"1.1.0.0"}}]}}"#,
+                API_VERSION,
                 env!("CARGO_PKG_VERSION")
             );
             write_response(&mut stream, "200 OK", &reply_origin, &body);
@@ -403,6 +675,81 @@ fn handle_client(
         }
     }
     let _ = stream.shutdown(Shutdown::Both);
+}
+
+fn handle_save_preset(
+    stream: &mut TcpStream,
+    reply_origin: &str,
+    body_bytes: &[u8],
+    presets: &Arc<PresetStore>,
+    insights_cache: &Arc<ClearInsightsCache>,
+) {
+    let Ok(body_str) = std::str::from_utf8(body_bytes) else {
+        write_response(stream, "400 Bad Request", reply_origin, r#"{"error":"Invalid UTF-8"}"#);
+        return;
+    };
+    let Some(JsonVal::Obj(map)) = parse_json(body_str) else {
+        write_response(stream, "400 Bad Request", reply_origin, r#"{"error":"Invalid JSON"}"#);
+        return;
+    };
+    let name = match map.get("name") {
+        Some(JsonVal::Str(s)) => s.as_str(),
+        _ => "",
+    };
+    let map_label = match map.get("mapLabel") {
+        Some(JsonVal::Str(s)) => s.as_str(),
+        _ => "",
+    };
+    let raw_pins: Vec<String> = match map.get("pins") {
+        Some(JsonVal::Arr(vs)) => vs
+            .iter()
+            .filter_map(|v| match v {
+                JsonVal::Str(s) => Some(s.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    match presets.save_preset(name, raw_pins, map_label) {
+        Ok(_) => {
+            let list = presets.list();
+            let insights = insights_cache.get();
+            let body = format_presets_response(&list, &insights);
+            write_response(stream, "200 OK", reply_origin, &body);
+        }
+        Err(PresetError::InvalidInput(_)) => {
+            write_response(stream, "400 Bad Request", reply_origin, r#"{"error":"Invalid preset"}"#);
+        }
+        Err(PresetError::LimitReached) => {
+            write_response(stream, "400 Bad Request", reply_origin, r#"{"error":"Preset limit reached"}"#);
+        }
+        Err(PresetError::StorageCorrupt | PresetError::IoFailed) => {
+            write_response(stream, "500 Internal Server Error", reply_origin, r#"{"error":"Storage error"}"#);
+        }
+    }
+}
+
+fn handle_delete_preset(
+    stream: &mut TcpStream,
+    reply_origin: &str,
+    raw_id: &str,
+    presets: &Arc<PresetStore>,
+    insights_cache: &Arc<ClearInsightsCache>,
+) {
+    match presets.delete_preset(raw_id) {
+        Ok(_) => {
+            let list = presets.list();
+            let insights = insights_cache.get();
+            let body = format_presets_response(&list, &insights);
+            write_response(stream, "200 OK", reply_origin, &body);
+        }
+        Err(PresetError::InvalidInput(_) | PresetError::LimitReached) => {
+            write_response(stream, "400 Bad Request", reply_origin, r#"{"error":"Invalid preset ID"}"#);
+        }
+        Err(PresetError::StorageCorrupt | PresetError::IoFailed) => {
+            write_response(stream, "500 Internal Server Error", reply_origin, r#"{"error":"Storage error"}"#);
+        }
+    }
 }
 
 fn handle_set_pins(
@@ -564,11 +911,17 @@ fn format_live_json(
     pins: &[String],
     pins_rev: u64,
 ) -> String {
-    let mut out = String::with_capacity(384);
-    out.push_str(r#"{"attached":"#);
+    let mut out = String::with_capacity(480);
+    out.push_str(r#"{"apiVersion":1,"attached":"#);
     out.push_str(if snap.attached { "true" } else { "false" });
     out.push_str(r#","inGame":"#);
     out.push_str(if snap.in_game { "true" } else { "false" });
+    out.push_str(r#","sessionId":""#);
+    out.push_str(&escape_json(&snap.overlay_session));
+    out.push_str(r#"","matchElapsedSec":"#);
+    out.push_str(&snap.match_elapsed_sec.to_string());
+    out.push_str(r#","matchElapsedPartial":"#);
+    out.push_str(if snap.match_elapsed_partial { "true" } else { "false" });
     out.push_str(r#","lang":""#);
     out.push_str(&escape_json(&snap.ui_lang));
     out.push_str(r#"","guardEnabled":"#);
@@ -643,7 +996,21 @@ fn format_live_json(
     }
     out.push_str(r#"],"pinsRev":"#);
     out.push_str(&pins_rev.to_string());
-    out.push('}');
+    out.push_str(r#","matchMilestones":["#);
+    if snap.in_game {
+        for (idx, (code, sec)) in snap.match_milestones.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            out.push_str(r#"["#);
+            out.push('"');
+            out.push_str(&escape_json(code));
+            out.push_str(r#"","#);
+            out.push_str(&sec.to_string());
+            out.push(']');
+        }
+    }
+    out.push_str("]}");
     out
 }
 
@@ -730,11 +1097,14 @@ mod tests {
                 seq
             ));
             let pins = Arc::new(PinStore::new(pins_dir.join("pins.json")));
+            let presets = Arc::new(PresetStore::new(pins_dir.join("presets.json")));
+            let clears_path = pins_dir.join("clears.json");
             let shared = Arc::new(RwLock::new(Snapshot {
                 attached: true,
                 in_game: true,
                 pid: 999,
                 local_player_id: 0,
+                match_elapsed_sec: 842,
                 units: [
                     ("300h".to_string(), 2),
                     ("810e".to_string(), 3),
@@ -755,7 +1125,8 @@ mod tests {
                 PostChatOutcome::CopiedOnly
             });
             // Port 0: never collides with a running app or a parallel test.
-            let srv = LocalServer::start(0, shared, catalog, pins, handler).expect("start test server");
+            let srv = LocalServer::start(0, shared, catalog, pins, presets, clears_path, handler)
+                .expect("start test server");
             Self { srv, captured, pins_dir }
         }
 
@@ -827,9 +1198,93 @@ mod tests {
 
         let r_live = t.get("/api/live", &host, None);
         assert!(r_live.starts_with("HTTP/1.1 200 OK"));
+        assert!(r_live.contains(r#""apiVersion":1"#));
         assert!(r_live.contains(r#""inGame":true"#));
+        assert!(r_live.contains(r#""matchElapsedSec":842"#));
         assert!(r_live.contains(r#""pins":[]"#));
         assert!(r_live.contains(r#""pinsRev":0"#));
+
+        // Presets CRUD + TCP-split JSON POST body (requires X-ORDR-Local header)
+        let r_pre0 = t.raw(&format!(
+            "GET /api/presets HTTP/1.1\r\nHost: {}\r\nX-ORDR-Local: 1\r\n\r\n",
+            host
+        ));
+        assert!(r_pre0.starts_with("HTTP/1.1 200 OK"), "{}", r_pre0);
+        assert!(r_pre0.contains(r#""apiVersion":1"#));
+        assert!(r_pre0.contains(r#""presets":[]"#));
+
+        let payload = r#"{"name":"방깍 3초월","pins":["H099","H092","H091"],"mapLabel":"ORDR_S2_2.334"}"#;
+        let mut s = TcpStream::connect(("127.0.0.1", t.srv.port())).unwrap();
+        let hdr = format!(
+            "POST /api/presets/save HTTP/1.1\r\nHost: {}\r\nOrigin: http://{}\r\nX-ORDR-Local: 1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+            host, host, payload.len()
+        );
+        s.write_all(hdr.as_bytes()).unwrap();
+        s.flush().unwrap();
+        thread::sleep(Duration::from_millis(25));
+        s.write_all(&payload.as_bytes()[..20]).unwrap();
+        s.flush().unwrap();
+        thread::sleep(Duration::from_millis(25));
+        s.write_all(&payload.as_bytes()[20..]).unwrap();
+        let mut r_pre_save = String::new();
+        s.read_to_string(&mut r_pre_save).unwrap();
+        assert!(r_pre_save.starts_with("HTTP/1.1 200 OK"), "{}", r_pre_save);
+        assert!(r_pre_save.contains("방깍 3초월"));
+        assert!(r_pre_save.contains(r#""pins":["H099","H092","H091"]"#));
+
+        // Strict Content-Length & Transfer-Encoding validation
+        let r_nolen = t.raw(&format!(
+            "POST /api/presets/save HTTP/1.1\r\nHost: {}\r\nOrigin: http://{}\r\nX-ORDR-Local: 1\r\n\r\n{{}}",
+            host, host
+        ));
+        assert!(r_nolen.starts_with("HTTP/1.1 411 Length Required"), "{}", r_nolen);
+
+        let r_neg = t.raw(&format!(
+            "POST /api/presets/save HTTP/1.1\r\nHost: {}\r\nOrigin: http://{}\r\nX-ORDR-Local: 1\r\nContent-Length: -5\r\n\r\n",
+            host, host
+        ));
+        assert!(r_neg.starts_with("HTTP/1.1 400 Bad Request"), "{}", r_neg);
+
+        let r_dup = t.raw(&format!(
+            "POST /api/presets/save HTTP/1.1\r\nHost: {}\r\nOrigin: http://{}\r\nX-ORDR-Local: 1\r\nContent-Length: 2\r\nContent-Length: 2\r\n\r\n{{}}",
+            host, host
+        ));
+        assert!(r_dup.starts_with("HTTP/1.1 400 Bad Request"), "{}", r_dup);
+
+        let r_ovf = t.raw(&format!(
+            "POST /api/presets/save HTTP/1.1\r\nHost: {}\r\nOrigin: http://{}\r\nX-ORDR-Local: 1\r\nContent-Length: 99999999999999999999999999\r\n\r\n",
+            host, host
+        ));
+        assert!(r_ovf.starts_with("HTTP/1.1 413 Payload Too Large"), "{}", r_ovf);
+
+        let r_big = t.raw(&format!(
+            "POST /api/presets/save HTTP/1.1\r\nHost: {}\r\nOrigin: http://{}\r\nX-ORDR-Local: 1\r\nContent-Length: 4097\r\n\r\n",
+            host, host
+        ));
+        assert!(r_big.starts_with("HTTP/1.1 413 Payload Too Large"), "{}", r_big);
+
+        let r_chunked = t.raw(&format!(
+            "POST /api/presets/save HTTP/1.1\r\nHost: {}\r\nOrigin: http://{}\r\nX-ORDR-Local: 1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
+            host, host
+        ));
+        assert!(r_chunked.starts_with("HTTP/1.1 501 Not Implemented"), "{}", r_chunked);
+
+        let r_431 = t.raw(&format!(
+            "GET /status HTTP/1.1\r\nHost: {}\r\nX-Pad: {}\r\n\r\n",
+            host, "a".repeat(9000)
+        ));
+        assert!(r_431.starts_with("HTTP/1.1 431 Request Header Fields Too Large"), "{}", r_431);
+
+        // Extract saved ID and delete
+        let id_start = r_pre_save.find(r#""id":""#).unwrap() + 6;
+        let id_end = id_start + r_pre_save[id_start..].find('"').unwrap();
+        let saved_id = &r_pre_save[id_start..id_end];
+        let r_pre_del = t.raw(&format!(
+            "POST /api/presets/delete/{} HTTP/1.1\r\nHost: {}\r\nOrigin: http://{}\r\nX-ORDR-Local: 1\r\nContent-Length: 0\r\n\r\n",
+            saved_id, host, host
+        ));
+        assert!(r_pre_del.starts_with("HTTP/1.1 200 OK"), "{}", r_pre_del);
+        assert!(r_pre_del.contains(r#""presets":[]"#));
 
         // Local pin sync: save -> reflected in /api/live -> clear
         let r_pin_set = t.raw(&format!(
@@ -899,12 +1354,16 @@ mod tests {
         ));
         assert!(r.starts_with("HTTP/1.1 403 Forbidden"));
 
-        // /api/pins must reject external tmo.gg origin, foreign origin, no-Origin, and missing X-ORDR-Local
+        // /api/pins & /api/presets mutating routes must reject external origins, no-Origin, and missing X-ORDR-Local
         for req in [
             format!("POST /api/pins/H0BK HTTP/1.1\r\nHost: {}\r\nOrigin: https://tmo.gg\r\nX-ORDR-Local: 1\r\nContent-Length: 0\r\n\r\n", host),
             format!("POST /api/pins/H0BK HTTP/1.1\r\nHost: {}\r\nOrigin: https://evil.example\r\nX-ORDR-Local: 1\r\nContent-Length: 0\r\n\r\n", host),
             format!("POST /api/pins/H0BK HTTP/1.1\r\nHost: {}\r\nX-ORDR-Local: 1\r\nContent-Length: 0\r\n\r\n", host),
             format!("POST /api/pins/H0BK HTTP/1.1\r\nHost: {}\r\nOrigin: http://{}\r\nContent-Length: 0\r\n\r\n", host, host),
+            format!("POST /api/presets/save HTTP/1.1\r\nHost: {}\r\nOrigin: https://tmo.gg\r\nX-ORDR-Local: 1\r\nContent-Length: 2\r\n\r\n{{}}", host),
+            format!("POST /api/presets/delete/p_1_0 HTTP/1.1\r\nHost: {}\r\nOrigin: http://{}\r\nContent-Length: 0\r\n\r\n", host, host),
+            format!("GET /api/presets HTTP/1.1\r\nHost: {}\r\nOrigin: https://tmo.gg\r\nX-ORDR-Local: 1\r\n\r\n", host),
+            format!("GET /api/presets HTTP/1.1\r\nHost: {}\r\nOrigin: http://{}\r\n\r\n", host, host),
         ] {
             let r = t.raw(&req);
             assert!(r.starts_with("HTTP/1.1 403 Forbidden"), "{}", r);

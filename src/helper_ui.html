@@ -1079,6 +1079,232 @@ button { cursor: pointer; background: none; border: none; }
   color: var(--muted);
 }
 .empty-state h3 { color: var(--text); margin-bottom: 6px; font-size: 14px; }
+
+/* Real-Time Coach Stat-Drop Alert Banner */
+.coach-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  background: linear-gradient(90deg, rgba(239,68,68,0.22), rgba(245,158,11,0.14));
+  border-bottom: 1px solid rgba(239,68,68,0.52);
+  color: #fecaca;
+  font-size: 11.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.coach-banner.hidden { display: none; }
+.coach-banner .cb-msg { flex: 1; min-width: 160px; }
+.coach-banner .cb-btn {
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: rgba(15,23,42,0.75);
+  border: 1px solid rgba(248,113,113,0.55);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.coach-banner .cb-btn:hover { background: rgba(239,68,68,0.38); }
+
+/* Compact HUD Overlay Mode (#hud or ?hud=1) */
+.hud-root { display: none; }
+body.hud .header,
+body.hud .stats-strip,
+body.hud .coach-banner,
+body.hud .goal-rail,
+body.hud .hand-dock,
+body.hud .controls,
+body.hud .workspace { display: none !important; }
+body.hud .hud-root {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: 6px 8px;
+  gap: 6px;
+  background: rgba(9, 14, 23, 0.94);
+  overflow-y: auto;
+}
+.hud-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--border);
+}
+.hud-stat {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hud-stat.good { border-color: rgba(34,197,94,0.5); color: #4ade80; }
+.hud-stat.warn { border-color: rgba(245,158,11,0.5); color: #fbbf24; }
+.hud-sec-title {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  letter-spacing: 0.2px;
+}
+.hud-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hud-craft-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+.hud-craft-row:hover { border-color: var(--border-hi); background: var(--card-hover); }
+.hud-craft-row.kb-focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px rgba(56,189,248,0.55);
+  background: rgba(56,189,248,0.12);
+}
+.hud-craft-row img, .hud-craft-row .ico-fb {
+  width: 22px; height: 22px; border-radius: 4px; flex-shrink: 0; font-size: 9px;
+}
+.hud-craft-row .hc-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hud-foot {
+  margin-top: auto;
+  font-size: 9.5px;
+  color: var(--dim);
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 3px;
+  border-top: 1px dashed rgba(148,163,184,0.16);
+}
+
+/* Build Library Modal (Presets, Smart Templates, Share Codes, Clear Restore) */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 9, 16, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  z-index: 40;
+}
+.modal-backdrop.hidden { display: none; }
+.modal-card {
+  width: 100%;
+  max-width: 640px;
+  max-height: 88vh;
+  background: var(--bg-2);
+  border: 1px solid var(--border-hi);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 18px 48px rgba(0,0,0,0.65);
+}
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: #131c2b;
+  border-bottom: 1px solid var(--border);
+}
+.modal-head h2 { font-size: 14px; font-weight: 800; color: var(--text); }
+.modal-body {
+  padding: 12px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lib-sec {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lib-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #7dd3fc;
+}
+.lib-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.lib-input {
+  flex: 1;
+  min-width: 150px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+}
+.lib-input:focus { border-color: var(--accent); }
+.lib-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.lib-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.lib-icons img, .lib-icons .ico-fb {
+  width: 24px; height: 24px; border-radius: 5px; font-size: 9px;
+}
+.lib-meta { flex: 1; min-width: 130px; }
+.lib-meta .lm-name { font-size: 12px; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.lib-meta .lm-sub { font-size: 10.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
+.compat-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.compat-pill.ok { background: rgba(34,197,94,0.16); color: #4ade80; border: 1px solid rgba(34,197,94,0.4); }
+.compat-pill.warn { background: rgba(245,158,11,0.16); color: #fcd34d; border: 1px solid rgba(245,158,11,0.45); }
+.lib-acts { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.lib-empty { font-size: 11.5px; color: var(--dim); padding: 4px 2px; }
 </style>
 </head>
 <body>
@@ -1088,6 +1314,8 @@ button { cursor: pointer; background: none; border: none; }
     <div id="connPill" class="conn-pill"><span class="dot"></span><span id="connText">연결 대기</span></div>
     <div id="mapBadge" class="map-badge" title="자동 감지된 ORDR 맵">맵 로딩 중…</div>
     <div class="header-spacer"></div>
+    <button id="libraryBtn" class="hdr-btn" title="빌드 프리셋 · 코드 공유 · 클리어 복원">📚 빌드</button>
+    <button id="hudToggleBtn" class="hdr-btn" title="컴팩트 HUD 모드 전환 (H)">🪟 HUD</button>
     <select id="langSel" class="hdr-btn" style="padding:3px 6px;" title="Language / 언어">
       <option value="auto">🌐 Auto</option>
       <option value="ko">🇰🇷 한국어</option>
@@ -1102,8 +1330,14 @@ button { cursor: pointer; background: none; border: none; }
   <!-- Live Team Stats Strip -->
   <div id="statsStrip" class="stats-strip"></div>
 
-  <!-- Goal Rail (v0.6.0 Multi-Goal Build Planner, max 3 goals) -->
+  <!-- Real-Time Coach Alert Banner (armor/slow drop detection in LIVE play) -->
+  <div id="coachBanner" class="coach-banner hidden"></div>
+
+  <!-- Goal Rail (Multi-Goal Build Planner, max 3 goals) -->
   <div id="goalRail" class="goal-rail hidden"></div>
+
+  <!-- Compact HUD Overlay Root (shown when body.hud is active) -->
+  <div id="hudRoot" class="hud-root"></div>
 
   <!-- Owned Base Units Dock (흔함 9종 + 보유 상위 유닛) -->
   <div id="handDock" class="hand-dock">
@@ -1129,6 +1363,7 @@ button { cursor: pointer; background: none; border: none; }
       </div>
       <select id="sortSel" class="sort-sel">
         <option value="pct">조합률 높은순</option>
+        <option value="goal">목표 기여순</option>
         <option value="tier">등급 높은순</option>
         <option value="armor">방깍 높은순</option>
         <option value="slow">이감 높은순</option>
@@ -1160,6 +1395,33 @@ button { cursor: pointer; background: none; border: none; }
   </div>
 </div>
 
+<!-- Build Library Modal (static form inputs preserved across live polls!) -->
+<div id="libraryModal" class="modal-backdrop hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="libraryModalTitle">📚 내 빌드 라이브러리 · 공유 · 클리어 복원</h2>
+      <button id="libraryClose" class="detail-close">×</button>
+    </div>
+    <div id="libraryBody" class="modal-body">
+      <div class="lib-sec">
+        <div class="lib-sec-head">
+          <span id="libSaveTitle">💾 현재 목표 저장 &amp; 빌드 코드 공유</span>
+          <button id="libShareCopyBtn" class="hdr-btn" data-lib-copy="" style="display:none;">📋 빌드 코드 복사</button>
+        </div>
+        <div class="lib-row">
+          <input id="libPresetName" class="lib-input" type="text" maxlength="48" placeholder="프리셋 이름 (예: 물리 방깎 추천 조합)" autocomplete="off">
+          <button id="libSaveBtn" class="hdr-btn active" data-lib-save="1">저장</button>
+        </div>
+        <div class="lib-row">
+          <input id="libImportCode" class="lib-input" type="text" maxlength="120" placeholder="빌드 코드 붙여넣기 (예: ORDR1:H099,H092,H091)" autocomplete="off">
+          <button id="libImportBtn" class="hdr-btn" data-lib-import="1">가져오기</button>
+        </div>
+      </div>
+      <div id="libraryLists" style="display:flex;flex-direction:column;gap:12px;"></div>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="toast"></div>
 
 <script>
@@ -1171,7 +1433,7 @@ button { cursor: pointer; background: none; border: none; }
     ko: {
       tiers: { all:'전체', transcendent:'초월', immortal:'불멸', eternal:'영원', limited:'제한', mythic:'신비', altered:'변화', distorted:'왜곡', hidden:'히든', legend:'전설', rare:'희귀', special:'특별', uncommon:'안흔함', common:'흔함', token:'기타' },
       attrs: { ready:'✓ 조합 가능', fav:'★ 즐겨찾기', magic:'🔵 마딜', phys:'🔴 물딜', armor:'🛡 방깍', slow:'❄ 이감', stun:'⚡ 스턴', magicAmp:'✨ 마증/마방', utility:'🧭 탐색/유틸' },
-      sort: { pct:'조합률 높은순', tier:'등급 높은순', armor:'방깍 높은순', slow:'이감 높은순', name:'이름순' },
+      sort: { pct:'조합률 높은순', goal:'목표 기여순', tier:'등급 높은순', armor:'방깍 높은순', slow:'이감 높은순', name:'이름순' },
       searchPh: '유닛명 · 초성(ㄹㅂㅋ) · 명령어 · 스킬 검색…',
       simLive: n => `시뮬레이션 (WC3 ${n}기)`,
       liveCnt: n => `LIVE · ${n}기`,
@@ -1252,11 +1514,43 @@ button { cursor: pointer; background: none; border: none; }
       whatIfSame: '유지',
       whatIfLossWarn: '⚠ 방깍 또는 이감 담당 유닛이 소모되어 팀 전력이 감소합니다.',
       whatIfNote: '※ 보유 유닛 기준 예상치입니다 (자원·특수 조건은 게임 내 확인)',
+      libBtn: '📚 빌드', hudBtn: '🪟 HUD', fullBtn: '전체',
+      elapsed: '경과', paceBest: s => `최고 ${s}`, goalDoneAt: s => `✓ ${s} 달성`,
+      coachDropTitle: '🧠 코치 경고',
+      coachArmorDrop: (b, a, d) => `방깎 -${b} → -${a} (▼${d})`,
+      coachSlowDrop: (b, a, d) => `이감 ${b}% → ${a}% (▼${d}%)`,
+      coachFilterArmor: '🛡 방깎 유닛 보기', coachFilterSlow: '❄ 이감 유닛 보기',
+      hudEmpty: '🎯 목표를 고정하면 여기에 다음 조합이 표시됩니다.',
+      hudTopReady: '⚡ 지금 바로 조합 Top 5', hudNoReady: '바로 조합 가능한 유닛 없음',
+      hudKeyHint: '↑↓ 선택 · Enter 조합/이동 · 1~3 목표 · H 전체',
+      libTitle: '📚 내 빌드 라이브러리 · 공유 · 클리어 복원',
+      libSaveTitle: '💾 현재 목표 저장 & 빌드 코드 공유',
+      libNamePh: '프리셋 이름 (예: 물리 방깎 추천 조합)',
+      libSaveBtn: '저장', libNeedPins: '먼저 목표 유닛을 1개 이상 고정(🎯)해 주세요',
+      libShareCopy: '📋 빌드 코드 복사', libShareCopied: '빌드 코드가 클립보드에 복사되었습니다', libCopyFail: '클립보드 복사에 실패했습니다',
+      libImportPh: '빌드 코드 붙여넣기 (예: ORDR1:H099,H092,H091)',
+      libImportBtn: '가져오기', libImportBad: '올바른 ORDR 빌드 코드가 아닙니다',
+      libImportApplied: (ok, tot) => `빌드 적용됨 (${ok}/${tot} 현재 맵 호환)`,
+      libTemplatesTitle: '✨ 현재 맵 자동 추천 템플릿',
+      libTplPhys: '🛡 물리 · 방깎 추천 조합', libTplMag: '🔵 마딜 · 이감 추천 조합',
+      libSavedTitle: '⭐ 저장한 내 빌드 프리셋', libSavedEmpty: '저장된 프리셋이 아직 없습니다.',
+      libClearsTitle: '🏆 내 클리어 기록에서 복원', libClearsEmpty: '클리어 기록이 쌓이면 여기서 1클릭으로 복원할 수 있습니다.',
+      libClearStats: (n, f, a) => `총 ${n}회 클리어 · 최고 ${f} · 평균 ${a}`,
+      libApply: '적용', libCopyCode: '코드', libDelete: '삭제',
+      libCompatOk: n => `✓ 호환 ${n}/${n}`, libCompatPartial: (ok, tot) => `⚠ 호환 ${ok}/${tot}`,
+      libSavedToast: name => `💾 프리셋 저장됨: ${name}`,
+      libSaveFail: '프리셋 저장에 실패했습니다 (최대 30개 또는 입력 오류)',
+      libDeleteFail: '프리셋 삭제에 실패했습니다',
+      libNoCompat: '현재 맵에서 호환되는 유닛이 없습니다',
+      libDeletedToast: '프리셋이 삭제되었습니다',
+      libAppliedToast: name => `🎯 빌드 적용됨: ${name}`,
+      pinSaveFail: '목표 동기화에 실패했습니다',
+      simNoAutoCraft: '시뮬레이션 모드에서는 게임 채팅을 전송하지 않습니다 (LIVE 복귀 후 사용)',
     },
     en: {
       tiers: { all:'All', transcendent:'Transcend', immortal:'Immortal', eternal:'Eternal', limited:'Limited', mythic:'Mythic', altered:'Altered', distorted:'Distorted', hidden:'Hidden', legend:'Legend', rare:'Rare', special:'Special', uncommon:'Uncommon', common:'Common', token:'Other' },
       attrs: { ready:'✓ Craft Ready', fav:'★ Favorites', magic:'🔵 Magic', phys:'🔴 Phys', armor:'🛡 Armor', slow:'❄ Slow', stun:'⚡ Stun', magicAmp:'✨ Mag Amp', utility:'🧭 Utility' },
-      sort: { pct:'Highest %', tier:'Highest Tier', armor:'Armor Shred', slow:'Slow %', name:'Name' },
+      sort: { pct:'Highest %', goal:'Goal Priority', tier:'Highest Tier', armor:'Armor Shred', slow:'Slow %', name:'Name' },
       searchPh: 'Search unit, command, or skill…',
       simLive: n => `Sim (WC3 ${n})`,
       liveCnt: n => `LIVE · ${n}`,
@@ -1337,11 +1631,43 @@ button { cursor: pointer; background: none; border: none; }
       whatIfSame: 'Same',
       whatIfLossWarn: '⚠ Consumes a key armor-shred or slow unit, reducing team stats.',
       whatIfNote: '※ Estimated from owned units (verify resources/conditions in-game)',
+      libBtn: '📚 Builds', hudBtn: '🪟 HUD', fullBtn: 'Full',
+      elapsed: 'Time', paceBest: s => `Best ${s}`, goalDoneAt: s => `✓ ${s}`,
+      coachDropTitle: '🧠 Coach Alert',
+      coachArmorDrop: (b, a, d) => `Armor -${b} → -${a} (▼${d})`,
+      coachSlowDrop: (b, a, d) => `Slow ${b}% → ${a}% (▼${d}%)`,
+      coachFilterArmor: '🛡 Armor Shred Units', coachFilterSlow: '❄ Slow Units',
+      hudEmpty: '🎯 Pin goals to track your next craft step here.',
+      hudTopReady: '⚡ Craft Ready Top 5', hudNoReady: 'No direct crafts ready yet',
+      hudKeyHint: '↑↓ Select · Enter Craft/Open · 1-3 Goal · H Full',
+      libTitle: '📚 Build Library · Share Codes · Clear Restore',
+      libSaveTitle: '💾 Save Current Goals & Share Build Code',
+      libNamePh: 'Preset name (e.g. Phys Armor Shred Build)',
+      libSaveBtn: 'Save', libNeedPins: 'Pin at least 1 goal (🎯) first',
+      libShareCopy: '📋 Copy Build Code', libShareCopied: 'Build code copied to clipboard', libCopyFail: 'Failed to copy to clipboard',
+      libImportPh: 'Paste build code (e.g. ORDR1:H099,H092,H091)',
+      libImportBtn: 'Import', libImportBad: 'Invalid ORDR build code',
+      libImportApplied: (ok, tot) => `Build loaded (${ok}/${tot} compatible with this map)`,
+      libTemplatesTitle: '✨ Auto Smart Templates for This Map',
+      libTplPhys: '🛡 Physical & Armor Shred Build', libTplMag: '🔵 Magic & Slow Control Build',
+      libSavedTitle: '⭐ Saved Personal Presets', libSavedEmpty: 'No saved presets yet.',
+      libClearsTitle: '🏆 Restore From Clear History', libClearsEmpty: 'Completed matches will appear here for 1-click restore.',
+      libClearStats: (n, f, a) => `${n} clears · Best ${f} · Avg ${a}`,
+      libApply: 'Load', libCopyCode: 'Code', libDelete: 'Delete',
+      libCompatOk: n => `✓ Map OK ${n}/${n}`, libCompatPartial: (ok, tot) => `⚠ Map ${ok}/${tot}`,
+      libSavedToast: name => `💾 Preset saved: ${name}`,
+      libSaveFail: 'Failed to save preset (max 30 or invalid input)',
+      libDeleteFail: 'Failed to delete preset',
+      libNoCompat: 'No compatible units in the current map',
+      libDeletedToast: 'Preset deleted',
+      libAppliedToast: name => `🎯 Build loaded: ${name}`,
+      pinSaveFail: 'Failed to sync goals',
+      simNoAutoCraft: 'Chat commands are disabled during live simulation (return to LIVE first)',
     },
     ja: {
       tiers: { all:'すべて', transcendent:'超越', immortal:'不滅', eternal:'永遠', limited:'制限', mythic:'神秘', altered:'変化', distorted:'歪曲', hidden:'ヒドゥン', legend:'伝説', rare:'レア', special:'スペシャル', uncommon:'アンコモン', common:'コモン', token:'その他' },
       attrs: { ready:'✓ 合成可能', fav:'★ お気に入り', magic:'🔵 魔法', phys:'🔴 物理', armor:'🛡 防御減', slow:'❄ 減速', stun:'⚡ スタン', magicAmp:'✨ 魔法増幅', utility:'🧭 ユーティリティ' },
-      sort: { pct:'完成度順', tier:'グレード順', armor:'防御減少順', slow:'減速順', name:'名前順' },
+      sort: { pct:'完成度順', goal:'目標優先順', tier:'グレード順', armor:'防御減少順', slow:'減速順', name:'名前順' },
       searchPh: 'ユニット名・コマンド・スキルを検索…',
       simLive: n => `練習 (WC3 ${n}体)`,
       liveCnt: n => `LIVE · ${n}体`,
@@ -1422,11 +1748,43 @@ button { cursor: pointer; background: none; border: none; }
       whatIfSame: '変化なし',
       whatIfLossWarn: '⚠ 防御減または減速ユニットが消費され戦力が低下します。',
       whatIfNote: '※ 所持ユニット基準の試算です（資源・条件はゲーム内で確認）',
+      libBtn: '📚 ビルド', hudBtn: '🪟 HUD', fullBtn: '通常表示',
+      elapsed: '経過', paceBest: s => `最速 ${s}`, goalDoneAt: s => `✓ ${s} 達成`,
+      coachDropTitle: '🧠 コーチ警告',
+      coachArmorDrop: (b, a, d) => `防御減 -${b} → -${a} (▼${d})`,
+      coachSlowDrop: (b, a, d) => `減速 ${b}% → ${a}% (▼${d}%)`,
+      coachFilterArmor: '🛡 防御減を見る', coachFilterSlow: '❄ 減速を見る',
+      hudEmpty: '🎯 目標を固定すると次の一手がここに表示されます。',
+      hudTopReady: '⚡ 今すぐ合成 Top 5', hudNoReady: '即合成できるユニットはありません',
+      hudKeyHint: '↑↓ 選択 · Enter 実行/詳細 · 1〜3 目標 · H 通常',
+      libTitle: '📚 マイビルド・コード共有・クリア復元',
+      libSaveTitle: '💾 現在の目標を保存 & ビルドコード共有',
+      libNamePh: 'プリセット名 (例: 物理防御減おすすめ)',
+      libSaveBtn: '保存', libNeedPins: '先に目標ユニットを1つ以上固定(🎯)してください',
+      libShareCopy: '📋 コードコピー', libShareCopied: 'ビルドコードをコピーしました', libCopyFail: 'コピーに失敗しました',
+      libImportPh: 'ビルドコードを貼り付け (例: ORDR1:H099,H092,H091)',
+      libImportBtn: '読込', libImportBad: '有効な ORDR ビルドコードではありません',
+      libImportApplied: (ok, tot) => `ビルド適用 (${ok}/${tot} 現マップ互換)`,
+      libTemplatesTitle: '✨ 現マップ自動おすすめテンプレート',
+      libTplPhys: '🛡 物理・防御減おすすめ編成', libTplMag: '🔵 魔法・減速おすすめ編成',
+      libSavedTitle: '⭐ 保存済みプリセット', libSavedEmpty: '保存済みプリセットはまだありません。',
+      libClearsTitle: '🏆 クリア履歴からワンクリック復元', libClearsEmpty: 'クリア履歴が増えるとここから1クリック復元できます。',
+      libClearStats: (n, f, a) => `計${n}回クリア · 最速 ${f} · 平均 ${a}`,
+      libApply: '適用', libCopyCode: 'コード', libDelete: '削除',
+      libCompatOk: n => `✓ 互換 ${n}/${n}`, libCompatPartial: (ok, tot) => `⚠ 互換 ${ok}/${tot}`,
+      libSavedToast: name => `💾 プリセット保存: ${name}`,
+      libSaveFail: 'プリセット保存に失敗しました (最大30件または入力エラー)',
+      libDeleteFail: 'プリセット削除に失敗しました',
+      libNoCompat: '現在のマップに対応するユニットがありません',
+      libDeletedToast: 'プリセットを削除しました',
+      libAppliedToast: name => `🎯 ビルド適用: ${name}`,
+      pinSaveFail: '目標の同期に失敗しました',
+      simNoAutoCraft: '練習モード中はゲームへ自動入力しません（LIVEに戻してください）',
     },
     zh: {
       tiers: { all:'全部', transcendent:'超越', immortal:'不朽', eternal:'永恒', limited:'限定', mythic:'神秘', altered:'变化', distorted:'扭曲', hidden:'隐藏', legend:'传说', rare:'稀有', special:'特别', uncommon:'罕见', common:'普通', token:'其他' },
       attrs: { ready:'✓ 可合成', fav:'★ 收藏', magic:'🔵 法伤', phys:'🔴 物伤', armor:'🛡 减甲', slow:'❄ 减速', stun:'⚡ 眩晕', magicAmp:'✨ 法术增伤', utility:'🧭 功能' },
-      sort: { pct:'完成度从高到低', tier:'品级从高到低', armor:'减甲从高到低', slow:'减速从高到低', name:'按名称' },
+      sort: { pct:'完成度从高到低', goal:'目标贡献优先', tier:'品级从高到低', armor:'减甲从高到低', slow:'减速从高到低', name:'按名称' },
       searchPh: '搜索单位名、指令或技能…',
       simLive: n => `模拟 (魔兽 ${n}个)`,
       liveCnt: n => `LIVE · ${n}个`,
@@ -1507,6 +1865,38 @@ button { cursor: pointer; background: none; border: none; }
       whatIfSame: '不变',
       whatIfLossWarn: '⚠ 将消耗减甲或减速主力单位，导致团队属性下降。',
       whatIfNote: '※ 基于当前持有单位估算（资源与特殊条件请以游戏内为准）',
+      libBtn: '📚 阵容库', hudBtn: '🪟 HUD', fullBtn: '完整模式',
+      elapsed: '用时', paceBest: s => `最快 ${s}`, goalDoneAt: s => `✓ ${s} 达成`,
+      coachDropTitle: '🧠 实战教练预警',
+      coachArmorDrop: (b, a, d) => `减甲 -${b} → -${a} (▼${d})`,
+      coachSlowDrop: (b, a, d) => `减速 ${b}% → ${a}% (▼${d}%)`,
+      coachFilterArmor: '🛡 查看减甲单位', coachFilterSlow: '❄ 查看减速单位',
+      hudEmpty: '🎯 固定目标后，这里将实时显示下一步合成。',
+      hudTopReady: '⚡ 立即可合 Top 5', hudNoReady: '暂无立即可合单位',
+      hudKeyHint: '↑↓ 选择 · Enter 合成/查看 · 1-3 目标 · H 完整',
+      libTitle: '📚 我的阵容库 · 分享码 · 通关还原',
+      libSaveTitle: '💾 保存当前目标 & 分享阵容码',
+      libNamePh: '预设名称（例如：物理减甲推荐）',
+      libSaveBtn: '保存', libNeedPins: '请先至少固定 1 个目标单位 (🎯)',
+      libShareCopy: '📋 复制阵容码', libShareCopied: '阵容分享码已复制到剪贴板', libCopyFail: '复制失败',
+      libImportPh: '粘贴阵容分享码（例如：ORDR1:H099,H092,H091）',
+      libImportBtn: '导入', libImportBad: '无效的 ORDR 阵容分享码',
+      libImportApplied: (ok, tot) => `阵容已导入（${ok}/${tot} 兼容当前地图）`,
+      libTemplatesTitle: '✨ 当前地图智能推荐模板',
+      libTplPhys: '🛡 物理 · 高减甲推荐阵容', libTplMag: '🔵 法伤 · 高减速推荐阵容',
+      libSavedTitle: '⭐ 已保存的个人预设', libSavedEmpty: '还没有保存过阵容预设。',
+      libClearsTitle: '🏆 从通关记录一键还原', libClearsEmpty: '有通关记录后，可在此一键还原通关目标。',
+      libClearStats: (n, f, a) => `共 ${n} 次通关 · 最快 ${f} · 平均 ${a}`,
+      libApply: '加载', libCopyCode: '分享码', libDelete: '删除',
+      libCompatOk: n => `✓ 兼容 ${n}/${n}`, libCompatPartial: (ok, tot) => `⚠ 兼容 ${ok}/${tot}`,
+      libSavedToast: name => `💾 已保存预设: ${name}`,
+      libSaveFail: '保存预设失败（已达 30 个上限或输入无效）',
+      libDeleteFail: '删除预设失败',
+      libNoCompat: '当前地图中没有兼容的单位',
+      libDeletedToast: '预设已删除',
+      libAppliedToast: name => `🎯 已应用阵容: ${name}`,
+      pinSaveFail: '同步目标失败',
+      simNoAutoCraft: '模拟练习模式下不会向游戏发送聊天指令（请先返回实时模式）',
     },
   };
   // I18N-END
@@ -1590,10 +1980,11 @@ button { cursor: pointer; background: none; border: none; }
     }[c]));
   }
 
-  function iconHtml(u, ver) {
+  function iconHtml(u, ver, eager) {
     const tm = TIER_META[u.tier] || TIER_META.token;
     if (u.hasIcon) {
-      return `<img src="/api/icons/${encodeURIComponent(u.id)}.png?v=${encodeURIComponent(ver)}" alt="" loading="lazy">`;
+      const loadAttr = eager ? '' : ' loading="lazy"';
+      return `<img src="/api/icons/${encodeURIComponent(u.id)}.png?v=${encodeURIComponent(ver)}" alt=""${loadAttr}>`;
     }
     const ch = (u.name || u.id).slice(0, 2);
     return `<div class="ico-fb" style="--tc:${tm.color}">${esc(ch)}</div>`;
@@ -1641,6 +2032,26 @@ button { cursor: pointer; background: none; border: none; }
   let lastConfirmGuardKey = '';
   let lastPlanResult = null;
   let lastImpactMap = new Map();
+  function readUrlHudFlag() {
+    try {
+      return window.location.hash === '#hud' || new URLSearchParams(window.location.search).get('hud') === '1';
+    } catch (_) {
+      return window.location.hash === '#hud';
+    }
+  }
+  let hudMode = readUrlHudFlag();
+  let hudFocusUnitId = null;
+  let lastHudTop5 = [];
+  let libraryOpen = false;
+  let savedPresets = [];
+  let presetsRev = 0;
+  let clearInsights = { totalClears: 0, fastestSec: 0, avgSec: 0, recentBuilds: [] };
+  let lastSessionId = '';
+  let goalAchievedAt = {}; // goalId -> matchElapsedSec (synced from server matchMilestones)
+  let lastValidLiveStats = null;
+  let coachDropStreak = 0;
+  let coachAlert = null; // { dArmor, dSlow, before, after }
+  let lastLibrarySig = '';
   let activeTier = 'all';
   let activeAttrs = new Set();
   let searchQuery = '';
@@ -1660,11 +2071,26 @@ button { cursor: pointer; background: none; border: none; }
   const $connPill = document.getElementById('connPill');
   const $connText = document.getElementById('connText');
   const $mapBadge = document.getElementById('mapBadge');
+  const $libraryBtn = document.getElementById('libraryBtn');
+  const $hudToggleBtn = document.getElementById('hudToggleBtn');
   const $langSel = document.getElementById('langSel');
   const $modeBtn = document.getElementById('modeBtn');
   const $resetBtn = document.getElementById('resetBtn');
   const $statsStrip = document.getElementById('statsStrip');
+  const $coachBanner = document.getElementById('coachBanner');
   const $goalRail = document.getElementById('goalRail');
+  const $hudRoot = document.getElementById('hudRoot');
+  const $libraryModal = document.getElementById('libraryModal');
+  const $libraryModalTitle = document.getElementById('libraryModalTitle');
+  const $libraryClose = document.getElementById('libraryClose');
+  const $libraryBody = document.getElementById('libraryBody');
+  const $libSaveTitle = document.getElementById('libSaveTitle');
+  const $libShareCopyBtn = document.getElementById('libShareCopyBtn');
+  const $libPresetName = document.getElementById('libPresetName');
+  const $libSaveBtn = document.getElementById('libSaveBtn');
+  const $libImportCode = document.getElementById('libImportCode');
+  const $libImportBtn = document.getElementById('libImportBtn');
+  const $libraryLists = document.getElementById('libraryLists');
   const $handDock = document.getElementById('handDock');
   const $handTitleLabel = document.getElementById('handTitleLabel');
   const $handHint = document.getElementById('handHint');
@@ -1716,11 +2142,13 @@ button { cursor: pointer; background: none; border: none; }
     if (isSimulatingDuringLive()) {
       simPins = clean;
       renderAll(true);
-      return;
+      return true;
     }
+    const prevPins = serverPins.slice();
     serverPins = clean;
     pinsSaveInFlight++;
     renderAll(true);
+    let ok = false;
     try {
       const seg = clean.length > 0 ? clean.map(encodeURIComponent).join(',') : '';
       const resp = await fetch('/api/pins/' + seg, {
@@ -1728,28 +2156,35 @@ button { cursor: pointer; background: none; border: none; }
         headers: { 'X-ORDR-Local': '1' },
       });
       const data = await resp.json();
-      if (data && data.ok && Array.isArray(data.pins)) {
+      if (resp.ok && data && data.ok && Array.isArray(data.pins)) {
         if (typeof data.pinsRev === 'number' && data.pinsRev >= serverPinsRev) {
           serverPinsRev = data.pinsRev;
           serverPins = data.pins.slice(0, 3);
         }
+        ok = true;
+      } else {
+        serverPins = prevPins;
+        showToast(L().pinSaveFail);
       }
     } catch (_) {
+      serverPins = prevPins;
+      showToast(L().pinSaveFail);
     } finally {
       pinsSaveInFlight = Math.max(0, pinsSaveInFlight - 1);
       renderAll(true);
+      if (libraryOpen) renderLibraryModal(true);
     }
+    return ok;
   }
 
-  function togglePin(uid) {
+  async function togglePin(uid) {
     const cur = getActivePins().slice();
     const idx = cur.indexOf(uid);
     const u = catalog && catalog.units ? catalog.units[uid] : null;
     const uname = u ? u.name : uid;
     if (idx >= 0) {
       cur.splice(idx, 1);
-      persistPins(cur);
-      showToast(L().goalUnpinnedToast(uname));
+      if (await persistPins(cur)) showToast(L().goalUnpinnedToast(uname));
       return;
     }
     if (cur.length >= 3) {
@@ -1757,8 +2192,7 @@ button { cursor: pointer; background: none; border: none; }
       return;
     }
     cur.push(uid);
-    persistPins(cur);
-    showToast(L().goalPinnedToast(uname));
+    if (await persistPins(cur)) showToast(L().goalPinnedToast(uname));
   }
 
   function promotePin(uid) {
@@ -1869,29 +2303,34 @@ button { cursor: pointer; background: none; border: none; }
       if (memo.has(uid)) return memo.get(uid);
       if (visited.has(uid)) return 1;
       const recs = recMap.get(uid);
-      if (!recs || recs.length === 0) {
+      const validRecs = recs ? recs.filter(r => r.ingredients && r.ingredients.length > 0) : [];
+      if (validRecs.length === 0) {
         memo.set(uid, 1);
         return 1;
       }
-      visited.add(uid);
-      const r0 = recs[0];
-      let sum = 0;
-      for (const ing of (r0.ingredients || [])) {
-        sum += estimate(ing.id, visited) * ing.qty;
+      const nextVisited = new Set(visited);
+      nextVisited.add(uid);
+      // Order-independent minimum leaf cost across all non-empty alternative recipes
+      let bestW = Infinity;
+      for (const r of validRecs) {
+        let sum = 0;
+        for (const ing of r.ingredients) {
+          sum += estimate(ing.id, nextVisited) * ing.qty;
+        }
+        const outQty = Math.max(1, r.qty || 1);
+        const w = Math.max(1, Math.ceil(sum / outQty));
+        if (w < bestW) bestW = w;
       }
-      const outQty = Math.max(1, r0.qty || 1);
-      const w = Math.max(1, Math.ceil(sum / outQty));
-      memo.set(uid, w);
-      return w;
+      const finalW = Number.isFinite(bestW) ? bestW : 1;
+      memo.set(uid, finalW);
+      return finalW;
     }
     return estimate;
   }
 
-  // Recursive Recipe Solver (prevents double-counting shared owned materials, returns leftover)
+  // Unified recursive recipe solver with multi-depth alternative-recipe optimization & bounded
+  // sibling backtracking (prevents double-counting shared materials and empty-recipe false 100%).
   function evaluateRecipeCore(recipe, baseInv, recMap, estimateWeight) {
-    const avail = Object.assign({}, baseInv || {});
-    const missingLeaves = {};
-
     // Check immediate direct craft readiness (all direct ingredients already owned)
     const directCheckAvail = Object.assign({}, baseInv || {});
     let directReady = recipe.ingredients.length > 0;
@@ -1904,12 +2343,13 @@ button { cursor: pointer; background: none; border: none; }
       directCheckAvail[ing.id] = have - ing.qty;
     }
 
-    function resolveNode(uid, needQty, visited) {
-      const haveDirect = Math.min(needQty, avail[uid] || 0);
-      if (haveDirect > 0) avail[uid] = Math.max(0, (avail[uid] || 0) - haveDirect);
+    let branchBudget = 24;
+
+    function resolveNode(uid, needQty, visited, curAvail, curMiss) {
+      const haveDirect = Math.min(needQty, curAvail[uid] || 0);
+      if (haveDirect > 0) curAvail[uid] = Math.max(0, (curAvail[uid] || 0) - haveDirect);
       const rem = needQty - haveDirect;
 
-      const subRecipes = recMap.get(uid);
       if (rem === 0) {
         const weight = estimateWeight(uid, new Set());
         return {
@@ -1923,8 +2363,12 @@ button { cursor: pointer; background: none; border: none; }
         };
       }
 
-      if (!subRecipes || subRecipes.length === 0 || visited.has(uid)) {
-        missingLeaves[uid] = (missingLeaves[uid] || 0) + rem;
+      const subRecipes = recMap.get(uid);
+      const candidates = (!visited.has(uid) && subRecipes)
+        ? subRecipes.filter(sr => sr.ingredients && sr.ingredients.length > 0)
+        : [];
+      if (candidates.length === 0) {
+        curMiss[uid] = (curMiss[uid] || 0) + rem;
         return {
           id: uid,
           need: needQty,
@@ -1938,52 +2382,190 @@ button { cursor: pointer; background: none; border: none; }
 
       const nextVisited = new Set(visited);
       nextVisited.add(uid);
-      const r = subRecipes[0];
-      const outQty = Math.max(1, r.qty || 1);
-      const craftsNeeded = Math.ceil(rem / outQty);
-      const children = [];
-      let totalLeaf = 0;
-      let satLeaf = 0;
-      if (haveDirect > 0) {
-        const w = estimateWeight(uid, new Set());
-        totalLeaf += w * haveDirect;
-        satLeaf += w * haveDirect;
+
+      if (candidates.length === 1) {
+        const r = candidates[0];
+        const outQty = Math.max(1, r.qty || 1);
+        const craftsNeeded = Math.ceil(rem / outQty);
+        const seq = resolveIngredientsSeq(
+          r.ingredients.map(i => ({ id: i.id, qty: i.qty * craftsNeeded })),
+          0,
+          nextVisited,
+          curAvail,
+          curMiss,
+        );
+        let totalLeaf = seq.totalLeaf;
+        let satLeaf = seq.satLeaf;
+        if (haveDirect > 0) {
+          const w = estimateWeight(uid, new Set());
+          totalLeaf += w * haveDirect;
+          satLeaf += w * haveDirect;
+        }
+        const subMissSum = Object.values(seq.addedMiss).reduce((a, b) => a + b, 0);
+        const subReady = totalLeaf > 0 && satLeaf >= totalLeaf && subMissSum === 0;
+        return {
+          id: uid,
+          need: needQty,
+          have: haveDirect,
+          status: subReady ? 'sub-ok' : 'miss',
+          totalLeaf,
+          satLeaf,
+          children: seq.children,
+        };
       }
-      for (const ing of r.ingredients) {
-        const ch = resolveNode(ing.id, ing.qty * craftsNeeded, nextVisited);
-        children.push(ch);
-        totalLeaf += ch.totalLeaf;
-        satLeaf += ch.satLeaf;
+
+      // Multiple alternative recipes: evaluate each on an isolated clone and pick best
+      let best = null;
+      for (const cand of candidates) {
+        const snapAvail = Object.assign({}, curAvail);
+        const snapMiss = {};
+        const outQty = Math.max(1, cand.qty || 1);
+        const craftsNeeded = Math.ceil(rem / outQty);
+        const seq = resolveIngredientsSeq(
+          cand.ingredients.map(i => ({ id: i.id, qty: i.qty * craftsNeeded })),
+          0,
+          nextVisited,
+          snapAvail,
+          snapMiss,
+        );
+        let totalLeaf = seq.totalLeaf;
+        let satLeaf = seq.satLeaf;
+        if (haveDirect > 0) {
+          const w = estimateWeight(uid, new Set());
+          totalLeaf += w * haveDirect;
+          satLeaf += w * haveDirect;
+        }
+        const ratio = totalLeaf > 0 ? satLeaf / totalLeaf : 0;
+        const missCount = Object.values(snapMiss).reduce((a, b) => a + b, 0);
+        if (!best
+          || ratio > best.ratio
+          || (ratio === best.ratio && missCount < best.missCount)
+        ) {
+          best = { children: seq.children, totalLeaf, satLeaf, ratio, missCount, snapAvail, snapMiss };
+        }
       }
-      const subReady = totalLeaf > 0 && satLeaf >= totalLeaf;
+      for (const k of Object.keys(curAvail)) delete curAvail[k];
+      Object.assign(curAvail, best.snapAvail);
+      for (const [mk, mv] of Object.entries(best.snapMiss)) {
+        curMiss[mk] = (curMiss[mk] || 0) + mv;
+      }
+      const subReady = best.totalLeaf > 0 && best.satLeaf >= best.totalLeaf && best.missCount === 0;
       return {
         id: uid,
         need: needQty,
         have: haveDirect,
         status: subReady ? 'sub-ok' : 'miss',
-        totalLeaf,
-        satLeaf,
-        children,
+        totalLeaf: best.totalLeaf,
+        satLeaf: best.satLeaf,
+        children: best.children,
       };
     }
 
-    const visited = new Set([recipe.target]);
-    const children = [];
-    let totalLeaf = 0;
-    let satLeaf = 0;
-    for (const ing of recipe.ingredients) {
-      const ch = resolveNode(ing.id, ing.qty, visited);
-      children.push(ch);
-      totalLeaf += ch.totalLeaf;
-      satLeaf += ch.satLeaf;
+    // Resolves a sequence of sibling ingredients with bounded backtracking when a sibling has
+    // multiple alternative recipes so sibling A doesn't starve sibling B of a shared material.
+    function resolveIngredientsSeq(ings, idx, visited, curAvail, curMiss) {
+      if (idx >= ings.length) {
+        return { children: [], totalLeaf: 0, satLeaf: 0, addedMiss: {} };
+      }
+      const ing = ings[idx];
+      const subRecipes = !visited.has(ing.id) ? recMap.get(ing.id) : null;
+      const alts = subRecipes ? subRecipes.filter(sr => sr.ingredients && sr.ingredients.length > 0) : [];
+      const hasSiblings = idx + 1 < ings.length;
+
+      if (hasSiblings && alts.length > 1 && (curAvail[ing.id] || 0) < ing.qty && branchBudget > 0) {
+        branchBudget--;
+        let bestBranch = null;
+        for (const cand of alts) {
+          const bAvail = Object.assign({}, curAvail);
+          const bMiss = {};
+          const haveDirect = Math.min(ing.qty, bAvail[ing.id] || 0);
+          if (haveDirect > 0) bAvail[ing.id] = Math.max(0, (bAvail[ing.id] || 0) - haveDirect);
+          const rem = ing.qty - haveDirect;
+          const nv = new Set(visited); nv.add(ing.id);
+          const outQty = Math.max(1, cand.qty || 1);
+          const craftsNeeded = Math.ceil(rem / outQty);
+          const subSeq = resolveIngredientsSeq(
+            cand.ingredients.map(i => ({ id: i.id, qty: i.qty * craftsNeeded })),
+            0,
+            nv,
+            bAvail,
+            bMiss,
+          );
+          let nodeTl = subSeq.totalLeaf;
+          let nodeSl = subSeq.satLeaf;
+          if (haveDirect > 0) {
+            const w = estimateWeight(ing.id, new Set());
+            nodeTl += w * haveDirect;
+            nodeSl += w * haveDirect;
+          }
+          const subMissCount = Object.values(bMiss).reduce((a, b) => a + b, 0);
+          const headNode = {
+            id: ing.id,
+            need: ing.qty,
+            have: haveDirect,
+            status: (nodeTl > 0 && nodeSl >= nodeTl && subMissCount === 0) ? 'sub-ok' : 'miss',
+            totalLeaf: nodeTl,
+            satLeaf: nodeSl,
+            children: subSeq.children,
+          };
+          const tailSeq = resolveIngredientsSeq(ings, idx + 1, visited, bAvail, bMiss);
+          const totalLeaf = headNode.totalLeaf + tailSeq.totalLeaf;
+          const satLeaf = headNode.satLeaf + tailSeq.satLeaf;
+          const ratio = totalLeaf > 0 ? satLeaf / totalLeaf : 0;
+          const missCount = Object.values(bMiss).reduce((a, b) => a + b, 0);
+          if (!bestBranch
+            || ratio > bestBranch.ratio
+            || (ratio === bestBranch.ratio && missCount < bestBranch.missCount)
+          ) {
+            bestBranch = {
+              children: [headNode].concat(tailSeq.children),
+              totalLeaf,
+              satLeaf,
+              ratio,
+              missCount,
+              bAvail,
+              bMiss,
+            };
+          }
+        }
+        for (const k of Object.keys(curAvail)) delete curAvail[k];
+        Object.assign(curAvail, bestBranch.bAvail);
+        for (const [mk, mv] of Object.entries(bestBranch.bMiss)) {
+          curMiss[mk] = (curMiss[mk] || 0) + mv;
+        }
+        return {
+          children: bestBranch.children,
+          totalLeaf: bestBranch.totalLeaf,
+          satLeaf: bestBranch.satLeaf,
+          addedMiss: bestBranch.bMiss,
+        };
+      }
+
+      const localMiss = {};
+      const head = resolveNode(ing.id, ing.qty, visited, curAvail, localMiss);
+      const tail = resolveIngredientsSeq(ings, idx + 1, visited, curAvail, localMiss);
+      for (const [mk, mv] of Object.entries(localMiss)) {
+        curMiss[mk] = (curMiss[mk] || 0) + mv;
+      }
+      return {
+        children: [head].concat(tail.children),
+        totalLeaf: head.totalLeaf + tail.totalLeaf,
+        satLeaf: head.satLeaf + tail.satLeaf,
+        addedMiss: localMiss,
+      };
     }
 
+    const avail = Object.assign({}, baseInv || {});
+    const missingLeaves = {};
+    const visited = new Set([recipe.target]);
+    const topSeq = resolveIngredientsSeq(recipe.ingredients, 0, visited, avail, missingLeaves);
+
     const hasUnitIngs = recipe.ingredients.length > 0;
-    const pct = hasUnitIngs
-      ? (totalLeaf > 0 ? Math.min(100, Math.floor((satLeaf / totalLeaf) * 100)) : 0)
-      : 0;
-    const chainReady = hasUnitIngs && pct === 100;
     const missingTotal = Object.values(missingLeaves).reduce((a, b) => a + b, 0);
+    const pct = hasUnitIngs
+      ? (topSeq.totalLeaf > 0 ? Math.min(100, Math.floor((topSeq.satLeaf / topSeq.totalLeaf) * 100)) : 0)
+      : 0;
+    const chainReady = hasUnitIngs && pct === 100 && missingTotal === 0;
 
     return {
       recipe,
@@ -1993,7 +2575,7 @@ button { cursor: pointer; background: none; border: none; }
       chainReady,
       missingLeaves,
       missingTotal,
-      children,
+      children: topSeq.children,
       leftover: avail,
     };
   }
@@ -2321,6 +2903,143 @@ button { cursor: pointer; background: none; border: none; }
     }
     return null;
   }
+
+  function formatDurationMMSS(totalSec) {
+    const s = Math.max(0, Math.floor(Number(totalSec) || 0));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
+
+  // Zero-network text build share code: ORDR1:H099,H092,H091|OptionalName
+  function isSafeFourCC(s) {
+    return typeof s === 'string' && s.length === 4 && /^[A-Za-z0-9_]{4}$/.test(s);
+  }
+
+  function encodeBuildCode(pins, name) {
+    const clean = [];
+    for (const id of (pins || [])) {
+      if (isSafeFourCC(id) && !clean.includes(id) && clean.length < 3) clean.push(id);
+    }
+    if (clean.length === 0) return '';
+    const cleanName = typeof name === 'string'
+      ? name.replace(/[\r\n|]/g, ' ').trim().slice(0, 32)
+      : '';
+    return cleanName ? `ORDR1:${clean.join(',')}|${cleanName}` : `ORDR1:${clean.join(',')}`;
+  }
+
+  function decodeBuildCode(raw) {
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    if (!trimmed.toUpperCase().startsWith('ORDR1:')) return null;
+    const rest = trimmed.slice(6);
+    const barIdx = rest.indexOf('|');
+    const idPart = (barIdx >= 0 ? rest.slice(0, barIdx) : rest).trim();
+    const namePart = barIdx >= 0 ? rest.slice(barIdx + 1).replace(/[\r\n]/g, ' ').trim().slice(0, 48) : '';
+    if (!idPart) return null;
+    const tokens = idPart.split(',').map(x => x.trim()).filter(Boolean);
+    const pins = [];
+    for (const tok of tokens) {
+      if (!isSafeFourCC(tok)) return null;
+      if (!pins.includes(tok) && pins.length < 3) pins.push(tok);
+    }
+    if (pins.length === 0) return null;
+    return { pins, name: namePart };
+  }
+
+  function checkBuildCompatibility(pins, unitsMap, recMap) {
+    const valid = [];
+    const missing = [];
+    for (const id of (pins || [])) {
+      const u = unitsMap && unitsMap[id];
+      const recs = recMap && recMap.get(id);
+      const craftable = !!(u && recs && recs.some(r => r.ingredients && r.ingredients.length > 0));
+      if (craftable) valid.push(id);
+      else missing.push(id);
+    }
+    return {
+      valid,
+      missing,
+      total: (pins || []).length,
+      compatible: missing.length === 0 && valid.length > 0,
+    };
+  }
+
+  // Auto-derive map-version-independent recommended builds directly from the loaded catalog
+  function deriveSmartTemplates(unitsMap, recMap, tierRank) {
+    const highTargets = Object.values(unitsMap || {}).filter(u => {
+      const r = tierRank(u.tier);
+      const recs = recMap.get(u.id);
+      return r >= 9 && recs && recs.some(rc => rc.ingredients && rc.ingredients.length > 0);
+    });
+    const physPool = highTargets
+      .filter(u => u.armor > 0 || u.dmgType === 'phys' || u.dmgType === 'both')
+      .sort((a, b) => (b.armor - a.armor) || (tierRank(b.tier) - tierRank(a.tier)) || a.id.localeCompare(b.id));
+    const magPool = highTargets
+      .filter(u => u.dmgType === 'magic' || u.dmgType === 'both' || u.slow > 0)
+      .sort((a, b) => (b.slow - a.slow) || ((b.dmgType === 'magic' ? 1 : 0) - (a.dmgType === 'magic' ? 1 : 0)) || (tierRank(b.tier) - tierRank(a.tier)) || a.id.localeCompare(b.id));
+
+    return {
+      phys: physPool.slice(0, 3).map(u => u.id),
+      magic: magPool.slice(0, 3).map(u => u.id),
+    };
+  }
+
+  // Extract top 3 highest-tier craftable unit IDs from a ClearBuildSummary's memory codes
+  function extractClearBuildPins(memUnits, memToUnitMap, unitsMap, recMap, tierRank) {
+    const matched = [];
+    const seen = new Set();
+    for (const mcode of (memUnits || [])) {
+      const uid = memToUnitMap.get(mcode);
+      if (!uid || seen.has(uid)) continue;
+      const u = unitsMap[uid];
+      const recs = recMap.get(uid);
+      if (!u || !recs || !recs.some(r => r.ingredients && r.ingredients.length > 0)) continue;
+      seen.add(uid);
+      matched.push(u);
+    }
+    matched.sort((a, b) => (tierRank(b.tier) - tierRank(a.tier)) || (b.armor - a.armor) || a.id.localeCompare(b.id));
+    return matched.slice(0, 3).map(u => u.id);
+  }
+
+  // Real-time LIVE coach detector: catches sudden armor-shred (>=15) or max-slow (>=10%) drops
+  function detectCoachStatDrop(prevStats, nextStats) {
+    if (!prevStats || !nextStats) return null;
+    if (prevStats.totalOwned <= 0 || nextStats.totalOwned <= 0) return null;
+    const dArmor = prevStats.totalArmor - nextStats.totalArmor;
+    const dSlow = prevStats.maxSlow - nextStats.maxSlow;
+    if (dArmor >= 15 || dSlow >= 10) {
+      return {
+        dArmor: dArmor >= 15 ? dArmor : 0,
+        dSlow: dSlow >= 10 ? dSlow : 0,
+        before: prevStats,
+        after: nextStats,
+      };
+    }
+    return null;
+  }
+
+  function rankHudTopCraftables(targetIdList, unitsMap, evalMap, impactMap, bannedSet, tierRank) {
+    const items = [];
+    for (const id of targetIdList) {
+      if (bannedSet.has(id)) continue;
+      const ev = evalMap.get(id);
+      if (!ev || !ev.directReady || !ev.hasUnitIngs) continue;
+      const u = unitsMap[id];
+      if (!u) continue;
+      const imp = impactMap ? impactMap.get(id) : null;
+      const score = imp && imp.kind === 'help' ? 2 : imp && imp.kind === 'hurt' ? 0 : 1;
+      items.push({ u, ev, impact: imp, score });
+    }
+    items.sort((a, b) => {
+      if (a.score !== b.score) return b.score - a.score;
+      const ra = tierRank(a.u.tier);
+      const rb = tierRank(b.u.tier);
+      if (ra !== rb) return rb - ra;
+      return a.u.name.localeCompare(b.u.name, 'ko');
+    });
+    return items.slice(0, 5);
+  }
   // PLANNER-END
 
   let estimateLeafWeight = () => 1;
@@ -2391,6 +3110,10 @@ button { cursor: pointer; background: none; border: none; }
   }
 
   function handleCraftClick(unitId, cmd) {
+    if (isSimulatingDuringLive()) {
+      showToast(L().simNoAutoCraft);
+      return;
+    }
     const impact = unitId ? lastImpactMap.get(unitId) : null;
     if (impact && impact.kind === 'hurt') {
       if (!isConfirmingCraft(unitId, cmd)) {
@@ -2432,6 +3155,11 @@ button { cursor: pointer; background: none; border: none; }
   function renderHeader() {
     const t = L();
     $langSel.value = langPref;
+    $libraryBtn.textContent = t.libBtn;
+    $libraryBtn.title = t.libTitle;
+    $hudToggleBtn.textContent = hudMode ? t.fullBtn : t.hudBtn;
+    $hudToggleBtn.title = hudMode ? t.fullBtn : t.hudBtn;
+    $libraryModalTitle.textContent = t.libTitle;
     $searchInput.placeholder = t.searchPh;
     $resetBtn.textContent = t.reset;
     $handTitleLabel.textContent = t.handTitle;
@@ -2506,7 +3234,57 @@ button { cursor: pointer; background: none; border: none; }
     if (liveState.wc3HdWarning) {
       html += `<div class="stat-chip warn"><span class="k">⚠</span><span class="v">${t.hdWarn}</span></div>`;
     }
+    const clockShow = liveState.inGame && liveState.matchElapsedSec > 0;
+    const prefix = liveState.matchElapsedPartial ? '≥' : '';
+    const curStr = clockShow ? `${prefix}${formatDurationMMSS(liveState.matchElapsedSec)}` : '';
+    const paceTip = clearInsights.fastestSec > 0
+      ? ` · ${t.paceBest(formatDurationMMSS(clearInsights.fastestSec))}`
+      : '';
+    html += `<div id="liveClockChip" class="stat-chip" style="${clockShow ? '' : 'display:none;'}" title="${esc(t.elapsed + ' ' + curStr + paceTip)}"><span class="k">⏱</span><span id="liveClockVal" class="v">${esc(curStr)}${paceTip ? `<span style="color:var(--muted);font-weight:500;font-size:10.5px;">${esc(paceTip)}</span>` : ''}</span></div>`;
     $statsStrip.innerHTML = html;
+  }
+
+  function updateClockDisplay() {
+    const t = L();
+    const show = !!(liveState.inGame && liveState.matchElapsedSec > 0);
+    const prefix = liveState.matchElapsedPartial ? '≥' : '';
+    const curStr = show ? `${prefix}${formatDurationMMSS(liveState.matchElapsedSec)}` : '';
+    const paceTip = clearInsights.fastestSec > 0
+      ? ` · ${t.paceBest(formatDurationMMSS(clearInsights.fastestSec))}`
+      : '';
+    const $chip = document.getElementById('liveClockChip');
+    const $val = document.getElementById('liveClockVal');
+    if ($chip && $val) {
+      $chip.style.display = show ? '' : 'none';
+      if (show) {
+        $chip.title = `${t.elapsed} ${curStr}${paceTip}`;
+        $val.innerHTML = `${esc(curStr)}${paceTip ? `<span style="color:var(--muted);font-weight:500;font-size:10.5px;">${esc(paceTip)}</span>` : ''}`;
+      }
+    }
+    const $hudClock = document.getElementById('hudClockChip');
+    if ($hudClock) {
+      $hudClock.style.display = show ? '' : 'none';
+      if (show) $hudClock.textContent = `⏱ ${curStr}`;
+    }
+  }
+
+  function renderCoachBanner() {
+    if (!coachAlert || hudMode) {
+      $coachBanner.classList.add('hidden');
+      $coachBanner.innerHTML = '';
+      return;
+    }
+    const t = L();
+    const msgs = [];
+    if (coachAlert.dArmor > 0) msgs.push(t.coachArmorDrop(coachAlert.before.totalArmor, coachAlert.after.totalArmor, coachAlert.dArmor));
+    if (coachAlert.dSlow > 0) msgs.push(t.coachSlowDrop(coachAlert.before.maxSlow, coachAlert.after.maxSlow, coachAlert.dSlow));
+    const btnArmor = coachAlert.dArmor > 0 ? `<button class="cb-btn" data-coach-filter="armor">${esc(t.coachFilterArmor)}</button>` : '';
+    const btnSlow = coachAlert.dSlow > 0 ? `<button class="cb-btn" data-coach-filter="slow">${esc(t.coachFilterSlow)}</button>` : '';
+    $coachBanner.classList.remove('hidden');
+    $coachBanner.innerHTML = `
+      <span class="cb-msg">${esc(t.coachDropTitle)}: ${esc(msgs.join(' · '))}</span>
+      ${btnArmor}${btnSlow}
+      <button class="goal-ctrl-btn del" data-coach-dismiss="1" title="×">×</button>`;
   }
 
   const RANK_GLYPHS = ['①', '②', '③'];
@@ -2546,7 +3324,11 @@ button { cursor: pointer; background: none; border: none; }
 
       let actionHtml = '';
       if (g.achieved) {
-        actionHtml = `<span class="goal-done-badge">${esc(t.goalDone)}</span>`;
+        const doneAt = goalAchievedAt[g.id];
+        const doneTxt = typeof doneAt === 'number' && doneAt > 0
+          ? t.goalDoneAt(formatDurationMMSS(doneAt))
+          : t.goalDone;
+        actionHtml = `<span class="goal-done-badge">${esc(doneTxt)}</span>`;
       } else {
         const parts = [];
         if (g.nextStep && catalog.units[g.nextStep.id]) {
@@ -2555,7 +3337,7 @@ button { cursor: pointer; background: none; border: none; }
           const nLbl = g.nextStep.isGoal ? t.goalCraftNow : t.goalNextLbl;
           parts.push(`
             <button class="next-chip" data-jump="${esc(nu.id)}" title="${esc(nu.fullName)}">
-              ${iconHtml(nu, ver)}
+              ${iconHtml(nu, ver, true)}
               <span class="nc-lbl">${esc(nLbl)}</span>
               <span class="nc-nm">${esc(nu.name)}</span>
             </button>`);
@@ -2597,7 +3379,7 @@ button { cursor: pointer; background: none; border: none; }
         <div class="${rowCls}" style="--tc:${tm.color}">
           <span class="goal-rank">${rankGlyph}</span>
           <button class="goal-unit-btn" data-jump="${esc(u.id)}" title="${esc(u.fullName)}">
-            ${iconHtml(u, ver)}
+            ${iconHtml(u, ver, true)}
             <span class="g-name">${esc(u.name)}</span>
           </button>
           <div class="goal-prog">
@@ -2619,7 +3401,7 @@ button { cursor: pointer; background: none; border: none; }
             const mu = catalog.units[mid];
             if (!mu) return '';
             const shortNm = mu.name.replace('몽키.D.', '').replace('롤로노아 ', '').replace('토니토니 ', '').replace('해군 ', '');
-            return `<button class="goal-sum-chip" data-jump="${esc(mid)}" title="${esc(mu.fullName)}">${iconHtml(mu, ver)}<span>${esc(shortNm)}</span><span class="gq">×${qty}</span></button>`;
+            return `<button class="goal-sum-chip" data-jump="${esc(mid)}" title="${esc(mu.fullName)}">${iconHtml(mu, ver, true)}<span>${esc(shortNm)}</span><span class="gq">×${qty}</span></button>`;
           }).join('')}
         </div>`;
     } else if (plan.goals.some(g => !g.missingFromMap)) {
@@ -2636,6 +3418,7 @@ button { cursor: pointer; background: none; border: none; }
           <span class="goal-mode-tag ${modeCls}">${esc(modeTxt)}</span>
         </div>
         <div class="goal-rail-actions">
+          <button class="hdr-btn" data-goal-lib="1" style="padding:2px 7px;font-size:10.5px;">${esc(t.libBtn)}</button>
           <button class="hdr-btn" data-goal-clear="1" style="padding:2px 7px;font-size:10.5px;">${esc(t.goalClearAll)}</button>
           <button class="hdr-btn" data-goal-toggle="1" style="padding:2px 7px;font-size:10.5px;">${esc(goalRailCollapsed ? t.expand : t.collapse)}</button>
         </div>
@@ -2786,6 +3569,18 @@ button { cursor: pointer; background: none; border: none; }
         const fb = favorites.has(b.u.id) ? 1 : 0;
         if (fa !== fb) return fb - fa;
         if (a.ev.directReady !== b.ev.directReady) return a.ev.directReady ? -1 : 1;
+        if (a.ev.pct !== b.ev.pct) return b.ev.pct - a.ev.pct;
+        const ra = (TIER_META[a.u.tier] || TIER_META.token).rank;
+        const rb = (TIER_META[b.u.tier] || TIER_META.token).rank;
+        if (ra !== rb) return rb - ra;
+        return a.u.name.localeCompare(b.u.name, 'ko');
+      }
+      if (sortBy === 'goal') {
+        const ia = impactMap ? impactMap.get(a.u.id) : null;
+        const ib = impactMap ? impactMap.get(b.u.id) : null;
+        const sa = ia && ia.kind === 'help' ? 3 : (a.ev.directReady && !(ia && ia.kind === 'hurt')) ? 2 : (ia && ia.kind === 'hurt') ? 0 : 1;
+        const sb = ib && ib.kind === 'help' ? 3 : (b.ev.directReady && !(ib && ib.kind === 'hurt')) ? 2 : (ib && ib.kind === 'hurt') ? 0 : 1;
+        if (sa !== sb) return sb - sa;
         if (a.ev.pct !== b.ev.pct) return b.ev.pct - a.ev.pct;
         const ra = (TIER_META[a.u.tier] || TIER_META.token).rank;
         const rb = (TIER_META[b.u.tier] || TIER_META.token).rank;
@@ -3083,7 +3878,399 @@ button { cursor: pointer; background: none; border: none; }
     $detailBody.innerHTML = html;
   }
 
+  function renderHudView(inv, bannedSet, evalMap, plan, impactMap) {
+    if (!hudMode) {
+      $hudRoot.innerHTML = '';
+      return;
+    }
+    const t = L();
+    const liveCls = liveState.inGame ? 'live' : liveState.attached ? 'lobby' : '';
+    const liveLbl = liveState.inGame
+      ? (simMode ? t.goalModeSim : t.liveCnt(liveState.ownedTotal))
+      : liveState.attached
+        ? t.lobby
+        : t.goalModeSim;
+    const clockShow = !!(liveState.inGame && liveState.matchElapsedSec > 0);
+    const clockPrefix = liveState.matchElapsedPartial ? '≥' : '';
+    const clockTxt = clockShow ? `⏱ ${clockPrefix}${formatDurationMMSS(liveState.matchElapsedSec)}` : '';
+
+    // Always render the HUD top bar (with Full exit & Builds buttons) even while map is loading!
+    if (!catalog || !catalog.ready) {
+      $hudRoot.innerHTML = `
+        <div class="hud-top">
+          <span class="conn-pill ${liveCls}" style="padding:2px 7px;font-size:10.5px;"><span class="dot"></span>${esc(liveLbl)}</span>
+          <div style="flex:1;"></div>
+          <button class="hdr-btn" data-hud-open-lib="1" style="padding:2px 6px;font-size:10.5px;">${esc(t.libBtn)}</button>
+          <button class="hdr-btn" data-hud-exit="1" style="padding:2px 6px;font-size:10.5px;">${esc(t.fullBtn)}</button>
+        </div>
+        <div class="empty-state" style="padding:18px 8px;"><h3>${esc(t.emptyMapTitle)}</h3></div>`;
+      return;
+    }
+    const ver = catalog.version;
+    const st = computeTeamStats(catalog.units || {}, inv);
+    const armorCls = st.totalArmor >= 90 ? 'good' : st.totalArmor >= 40 ? 'warn' : '';
+    const slowCls = st.maxSlow >= 40 ? 'good' : st.maxSlow >= 20 ? 'warn' : '';
+
+    let coachHudHtml = '';
+    if (coachAlert && isLiveControlled()) {
+      const cMsgs = [];
+      if (coachAlert.dArmor > 0) cMsgs.push(t.coachArmorDrop(coachAlert.before.totalArmor, coachAlert.after.totalArmor, coachAlert.dArmor));
+      if (coachAlert.dSlow > 0) cMsgs.push(t.coachSlowDrop(coachAlert.before.maxSlow, coachAlert.after.maxSlow, coachAlert.dSlow));
+      coachHudHtml = `
+        <div class="goal-row" style="border-color:rgba(239,68,68,0.65);background:rgba(239,68,68,0.18);padding:3px 6px;">
+          <span style="flex:1;font-size:10.5px;font-weight:700;color:#fecaca;">${esc(t.coachDropTitle)}: ${esc(cMsgs.join(' · '))}</span>
+          <button class="goal-ctrl-btn del" data-coach-dismiss="1" title="×">×</button>
+        </div>`;
+    }
+
+    let goalsHtml = '';
+    if (plan && plan.goals.length > 0) {
+      goalsHtml = plan.goals.map((g, i) => {
+        const rankGlyph = RANK_GLYPHS[i] || `${i + 1}`;
+        if (g.missingFromMap) {
+          return `<div class="goal-row"><span class="goal-rank">${rankGlyph}</span><span class="g-name">${esc(g.id)}</span><span class="goal-note-chip">${esc(t.goalMissingMap)}</span></div>`;
+        }
+        const u = catalog.units[g.id];
+        const tm = TIER_META[u.tier] || TIER_META.token;
+        let right = '';
+        if (g.achieved) {
+          const dt = isLiveControlled() ? goalAchievedAt[g.id] : null;
+          right = `<span class="goal-done-badge">${esc(typeof dt === 'number' && dt > 0 ? t.goalDoneAt(formatDurationMMSS(dt)) : t.goalDone)}</span>`;
+        } else if (g.nextStep && catalog.units[g.nextStep.id]) {
+          const nu = catalog.units[g.nextStep.id];
+          const nChat = (nu.chat && nu.chat.length > 0) ? nu.chat[0] : '';
+          const conf = nChat && isConfirmingCraft(nu.id, nChat);
+          right = `
+            <button class="next-chip" data-hud-jump="${esc(nu.id)}" title="${esc(nu.fullName)}">
+              ${iconHtml(nu, ver, true)}
+              <span class="nc-nm">${esc(nu.name)}</span>
+            </button>
+            ${nChat ? `<button class="craft-btn ${conf ? 'confirming' : ''}" data-craft="${esc(nChat)}" data-craft-uid="${esc(nu.id)}">${esc(conf ? t.goalConfirmBtn : '⚒')}</button>` : ''}`;
+        }
+        return `
+          <div class="goal-row ${g.achieved ? 'achieved' : g.directReady ? 'direct' : ''}" style="--tc:${tm.color};padding:3px 6px;">
+            <span class="goal-rank">${rankGlyph}</span>
+            <button class="goal-unit-btn" data-hud-jump="${esc(u.id)}" style="max-width:118px;">
+              ${iconHtml(u, ver, true)}
+              <span class="g-name">${esc(u.name)}</span>
+            </button>
+            <div class="goal-prog" style="min-width:62px;flex:0 1 78px;">
+              <div class="prog-bar"><div class="prog-fill" style="width:${g.pct}%;background:${g.achieved || g.directReady ? '#22c55e' : tm.color}"></div></div>
+              <span class="goal-pct">${g.pct}%</span>
+            </div>
+            <div class="goal-next-wrap" style="flex:1 1 80px;">${right}</div>
+          </div>`;
+      }).join('');
+    } else {
+      goalsHtml = `
+        <div class="goal-row" style="justify-content:space-between;">
+          <span style="font-size:11px;color:var(--muted);">${esc(t.hudEmpty)}</span>
+          <button class="hdr-btn" data-hud-open-lib="1" style="padding:2px 7px;font-size:10.5px;">${esc(t.libBtn)}</button>
+        </div>`;
+    }
+
+    const top5 = rankHudTopCraftables(
+      targetIds,
+      catalog.units || {},
+      evalMap,
+      impactMap,
+      bannedSet,
+      tier => (TIER_META[tier] || TIER_META.token).rank,
+    );
+    lastHudTop5 = top5;
+    if (top5.length === 0) {
+      hudFocusUnitId = null;
+    } else if (!hudFocusUnitId || !top5.some(x => x.u.id === hudFocusUnitId)) {
+      hudFocusUnitId = top5[0].u.id;
+    }
+
+    const topHtml = top5.length > 0
+      ? top5.map((item) => {
+          const u = item.u;
+          const tm = TIER_META[u.tier] || TIER_META.token;
+          const imp = item.impact;
+          let badge = '';
+          if (MAC_DESYNC_WARN_IDS.has(u.id)) {
+            badge += `<span class="attr-mini ban">${esc(t.tagDesync)}</span>`;
+          }
+          if (imp && imp.kind === 'hurt') {
+            const ht = imp.worstDeltaPct < 0 ? t.goalTagHurt(imp.worstDeltaPct) : t.goalTagConsume;
+            badge += `<span class="attr-mini goal-hurt">${esc(ht)}</span>`;
+          } else if (imp && imp.kind === 'help') {
+            badge += `<span class="attr-mini goal-help">${esc(imp.isGoal ? t.goalTagTarget : t.goalTagMat)}</span>`;
+          }
+          const chat = (u.chat && u.chat.length > 0) ? u.chat[0] : '';
+          const isHurt = !!(imp && imp.kind === 'hurt');
+          const conf = chat && isConfirmingCraft(u.id, chat);
+          const craftBtn = chat
+            ? `<button class="craft-btn ${conf ? 'confirming' : isHurt ? 'warn-craft' : ''}" data-craft="${esc(chat)}" data-craft-uid="${esc(u.id)}">${esc(conf ? t.goalConfirmBtn : '⚒')}</button>`
+            : '';
+          const isFocused = (u.id === hudFocusUnitId);
+          return `
+            <div class="hud-craft-row ${isFocused ? 'kb-focus' : ''}" data-hud-uid="${esc(u.id)}" data-hud-jump="${esc(u.id)}" style="--tc:${tm.color}">
+              ${iconHtml(u, ver, true)}
+              <span class="tier-tag" style="font-size:9px;">${esc(tierLabel(u.tier))}</span>
+              <span class="hc-name">${esc(u.name)}</span>
+              ${badge}
+              ${craftBtn}
+            </div>`;
+        }).join('')
+      : `<div class="lib-empty">${esc(t.hudNoReady)}</div>`;
+
+    $hudRoot.innerHTML = `
+      <div class="hud-top">
+        <span class="conn-pill ${liveCls}" style="padding:2px 7px;font-size:10.5px;"><span class="dot"></span>${esc(liveLbl)}</span>
+        <span class="hud-stat ${armorCls}">🛡 -${st.totalArmor}</span>
+        <span class="hud-stat ${slowCls}">❄ ${st.maxSlow}%</span>
+        <span id="hudClockChip" class="hud-stat" style="${clockShow ? '' : 'display:none;'}">${esc(clockTxt)}</span>
+        <div style="flex:1;"></div>
+        <button class="hdr-btn" data-hud-open-lib="1" style="padding:2px 6px;font-size:10.5px;">${esc(t.libBtn)}</button>
+        <button class="hdr-btn" data-hud-exit="1" style="padding:2px 6px;font-size:10.5px;">${esc(t.fullBtn)}</button>
+      </div>
+      ${coachHudHtml}
+      <div class="hud-list">${goalsHtml}</div>
+      <div class="hud-sec-title"><span>${esc(t.hudTopReady)}</span></div>
+      <div class="hud-list">${topHtml}</div>
+      <div class="hud-foot"><span>${esc(t.hudKeyHint)}</span></div>`;
+  }
+
+  function renderLibraryModal(force = false) {
+    if (!libraryOpen) {
+      $libraryModal.classList.add('hidden');
+      return;
+    }
+    $libraryModal.classList.remove('hidden');
+    const t = L();
+    const curPins = getActivePins();
+    const libSig = JSON.stringify([activeLang(), catalog ? catalog.version : '', curPins, presetsRev]);
+    if (!force && libSig === lastLibrarySig) return;
+    lastLibrarySig = libSig;
+
+    // Update static form labels/placeholders without ever replacing input DOM nodes!
+    $libraryModalTitle.textContent = t.libTitle;
+    $libSaveTitle.textContent = t.libSaveTitle;
+    $libPresetName.placeholder = t.libNamePh;
+    $libSaveBtn.textContent = t.libSaveBtn;
+    $libImportCode.placeholder = t.libImportPh;
+    $libImportBtn.textContent = t.libImportBtn;
+    const shareCode = encodeBuildCode(curPins, '');
+    if (curPins.length > 0 && shareCode) {
+      $libShareCopyBtn.style.display = '';
+      $libShareCopyBtn.textContent = t.libShareCopy;
+      $libShareCopyBtn.dataset.libCopy = shareCode;
+    } else {
+      $libShareCopyBtn.style.display = 'none';
+      $libShareCopyBtn.dataset.libCopy = '';
+    }
+
+    const ver = catalog && catalog.ready ? catalog.version : '';
+    const units = catalog && catalog.units ? catalog.units : {};
+
+    const renderPinIcons = (ids) => ids.map(id => {
+      const u = units[id];
+      if (!u) return `<span class="compat-pill warn">${esc(id)}</span>`;
+      const tm = TIER_META[u.tier] || TIER_META.token;
+      return `<span title="${esc(u.name)}" style="display:inline-flex;border:1.5px solid ${tm.color};border-radius:5px;overflow:hidden;">${iconHtml(u, ver, true)}</span>`;
+    }).join('');
+
+    const renderCompat = (ids) => {
+      if (!catalog || !catalog.ready) return '';
+      const c = checkBuildCompatibility(ids, units, recipesByTarget);
+      if (c.compatible) return `<span class="compat-pill ok">${esc(t.libCompatOk(c.valid.length))}</span>`;
+      return `<span class="compat-pill warn">${esc(t.libCompatPartial(c.valid.length, c.total))}</span>`;
+    };
+
+    const tpls = catalog && catalog.ready
+      ? deriveSmartTemplates(units, recipesByTarget, tier => (TIER_META[tier] || TIER_META.token).rank)
+      : { phys: [], magic: [] };
+    const tplItems = [
+      { key: 'phys', name: t.libTplPhys, pins: tpls.phys },
+      { key: 'magic', name: t.libTplMag, pins: tpls.magic },
+    ].filter(x => x.pins.length > 0);
+
+    const tplsHtml = tplItems.map(tp => `
+      <div class="lib-item">
+        <div class="lib-icons">${renderPinIcons(tp.pins)}</div>
+        <div class="lib-meta">
+          <div class="lm-name">${esc(tp.name)}</div>
+          <div class="lm-sub">${esc(tp.pins.map(id => units[id] ? units[id].name : id).join(' · '))}</div>
+        </div>
+        <div class="lib-acts">
+          <button class="hdr-btn active" data-lib-apply="${esc(tp.pins.join(','))}" data-lib-name="${esc(tp.name)}">${esc(t.libApply)}</button>
+        </div>
+      </div>`).join('');
+
+    const savedHtml = savedPresets.length > 0
+      ? savedPresets.map(p => `
+          <div class="lib-item">
+            <div class="lib-icons">${renderPinIcons(p.pins)}</div>
+            <div class="lib-meta">
+              <div class="lm-name">${esc(p.name)}</div>
+              <div class="lm-sub">
+                ${renderCompat(p.pins)}
+                <span>${esc(p.pins.map(id => units[id] ? units[id].name : id).join(' · '))}</span>
+              </div>
+            </div>
+            <div class="lib-acts">
+              <button class="hdr-btn active" data-lib-apply="${esc(p.pins.join(','))}" data-lib-name="${esc(p.name)}">${esc(t.libApply)}</button>
+              <button class="hdr-btn" data-lib-copy="${esc(encodeBuildCode(p.pins, p.name))}">${esc(t.libCopyCode)}</button>
+              <button class="hdr-btn danger" data-lib-del="${esc(p.id)}">${esc(t.libDelete)}</button>
+            </div>
+          </div>`).join('')
+      : `<div class="lib-empty">${esc(t.libSavedEmpty)}</div>`;
+
+    const clearRows = [];
+    if (catalog && catalog.ready && clearInsights && Array.isArray(clearInsights.recentBuilds)) {
+      for (const b of clearInsights.recentBuilds) {
+        const pins = extractClearBuildPins(
+          b.memUnits,
+          memIdToUnitId,
+          units,
+          recipesByTarget,
+          tier => (TIER_META[tier] || TIER_META.token).rank,
+        );
+        if (pins.length === 0) continue;
+        clearRows.push({ b, pins });
+      }
+    }
+    const fmtPace = sec => sec > 0 ? formatDurationMMSS(sec) : '--:--';
+    const clearStatsHtml = clearInsights.totalClears > 0
+      ? `<span style="color:var(--muted);font-weight:600;font-size:10.5px;">${esc(t.libClearStats(clearInsights.totalClears, fmtPace(clearInsights.fastestSec), fmtPace(clearInsights.avgSec)))}</span>`
+      : '';
+    const clearsHtml = clearRows.length > 0
+      ? clearRows.slice(0, 5).map(({ b, pins }) => {
+          const dt = (b.clearedAt || '').slice(0, 10);
+          const dur = b.durationSec > 0 ? `${b.durationPartial ? '≥' : ''}${formatDurationMMSS(b.durationSec)}` : '--:--';
+          const lbl = `${dt} (${dur})`;
+          return `
+            <div class="lib-item">
+              <div class="lib-icons">${renderPinIcons(pins)}</div>
+              <div class="lib-meta">
+                <div class="lm-name">${esc(pins.map(id => units[id] ? units[id].name : id).join(' · '))}</div>
+                <div class="lm-sub">
+                  <span>⏱ ${esc(dur)}</span>
+                  <span>${esc(dt)}</span>
+                  ${b.mapLabel ? `<span>${esc(b.mapLabel)}</span>` : ''}
+                </div>
+              </div>
+              <div class="lib-acts">
+                <button class="hdr-btn active" data-lib-apply="${esc(pins.join(','))}" data-lib-name="${esc(lbl)}">${esc(t.libApply)}</button>
+              </div>
+            </div>`;
+        }).join('')
+      : `<div class="lib-empty">${esc(t.libClearsEmpty)}</div>`;
+
+    $libraryLists.innerHTML = `
+      ${tplItems.length > 0 ? `<div class="lib-sec"><div class="lib-sec-head"><span>${esc(t.libTemplatesTitle)}</span></div>${tplsHtml}</div>` : ''}
+      <div class="lib-sec">
+        <div class="lib-sec-head"><span>${esc(t.libSavedTitle)}</span></div>
+        ${savedHtml}
+      </div>
+      <div class="lib-sec">
+        <div class="lib-sec-head"><span>${esc(t.libClearsTitle)}</span>${clearStatsHtml}</div>
+        ${clearsHtml}
+      </div>`;
+  }
+
+  async function loadPresets() {
+    try {
+      const resp = await fetch('/api/presets', {
+        cache: 'no-store',
+        headers: { 'X-ORDR-Local': '1' },
+      });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (data) {
+        if (Array.isArray(data.presets)) savedPresets = data.presets;
+        if (data.clearInsights) clearInsights = data.clearInsights;
+        presetsRev++;
+        if (libraryOpen) renderLibraryModal(true);
+        updateClockDisplay();
+      }
+    } catch (_) {}
+  }
+
+  async function saveCurrentPreset(name) {
+    const t = L();
+    const pins = getActivePins();
+    if (pins.length === 0) {
+      showToast(t.libNeedPins);
+      return;
+    }
+    const cleanName = (name || '').trim() || pins.map(id => (catalog && catalog.units && catalog.units[id]) ? catalog.units[id].name : id).join('·').slice(0, 40);
+    try {
+      const resp = await fetch('/api/presets/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-ORDR-Local': '1' },
+        body: JSON.stringify({
+          name: cleanName,
+          pins,
+          mapLabel: catalog && catalog.mapLabel ? catalog.mapLabel : '',
+        }),
+      });
+      const data = await resp.json();
+      if (resp.ok && data && Array.isArray(data.presets)) {
+        savedPresets = data.presets;
+        if (data.clearInsights) clearInsights = data.clearInsights;
+        presetsRev++;
+        $libPresetName.value = '';
+        showToast(t.libSavedToast(cleanName));
+        renderLibraryModal(true);
+      } else {
+        showToast(t.libSaveFail);
+      }
+    } catch (_) {
+      showToast(t.toastErr);
+    }
+  }
+
+  async function deleteSavedPreset(id) {
+    const t = L();
+    try {
+      const resp = await fetch('/api/presets/delete/' + encodeURIComponent(id), {
+        method: 'POST',
+        headers: { 'X-ORDR-Local': '1' },
+      });
+      const data = await resp.json();
+      if (resp.ok && data && Array.isArray(data.presets)) {
+        savedPresets = data.presets;
+        if (data.clearInsights) clearInsights = data.clearInsights;
+        presetsRev++;
+        showToast(t.libDeletedToast);
+        renderLibraryModal(true);
+      } else {
+        showToast(t.libDeleteFail);
+      }
+    } catch (_) {
+      showToast(t.toastErr);
+    }
+  }
+
+  async function copyTextToClipboard(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) {}
+    let ta = null;
+    try {
+      ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      return !!document.execCommand('copy');
+    } catch (_) {
+      return false;
+    } finally {
+      if (ta && ta.parentNode) ta.parentNode.removeChild(ta);
+    }
+  }
+
   function renderAll(force = false) {
+    document.body.classList.toggle('hud', hudMode);
     const inv = getActiveInventory();
     const bannedSet = getBannedSet();
     const activePins = getActivePins();
@@ -3095,25 +4282,67 @@ button { cursor: pointer; background: none; border: none; }
     const confKey = pendingConfirm && Date.now() < pendingConfirm.expiresAt
       ? `${pendingConfirm.unitId}:${pendingConfirm.cmd}`
       : '';
+    // Note: matchElapsedSec is intentionally excluded from sig and updated via updateClockDisplay()
+    // so LIVE polling never triggers 1-second full planner recalculations or DOM resets!
     const sig = JSON.stringify([
-      activeLang(), langPref,
+      activeLang(), langPref, hudMode, hudFocusUnitId, libraryOpen, presetsRev,
       catalog ? catalog.version : '',
-      liveState.inGame, liveState.attached, liveState.ownedTotal,
+      liveState.inGame, liveState.attached, liveState.ownedTotal, liveState.sessionId,
       liveState.guardEnabled, liveState.guardActive, liveState.wc3MemMb, liveState.wc3HdWarning,
-      liveState.gorosei, liveState.banned,
-      simMode, inv, activePins, goalRailCollapsed, confKey,
+      liveState.gorosei, liveState.banned, liveState.matchMilestones,
+      simMode, inv, activePins, goalRailCollapsed, confKey, coachAlert,
       activeTier, [...activeAttrs], searchQuery, sortBy, selectedUnitId, [...favorites],
     ]);
-    if (!force && sig === lastRenderSig) return;
+    if (!force && sig === lastRenderSig) {
+      updateClockDisplay();
+      return;
+    }
     lastRenderSig = sig;
-
-    renderHeader();
-    renderStats(inv, bannedSet);
 
     const evalMap = new Map();
     const impactMap = new Map();
     let plan = null;
     if (catalog && catalog.ready) {
+      // Sync authoritative server-side match milestones into goalAchievedAt
+      if (isLiveControlled() && Array.isArray(liveState.matchMilestones)) {
+        const nextAch = {};
+        for (const pair of liveState.matchMilestones) {
+          if (Array.isArray(pair) && pair.length === 2) {
+            const uid = memIdToUnitId.get(pair[0]);
+            if (uid && nextAch[uid] === undefined) nextAch[uid] = pair[1];
+          }
+        }
+        goalAchievedAt = nextAch;
+      }
+
+      // Live Coach: 2-tick drop debounce + ignore empty snapshot + auto-dismiss on stat recovery
+      if (isLiveControlled()) {
+        const curStats = computeTeamStats(catalog.units || {}, inv);
+        if (curStats.totalOwned > 0) {
+          if (coachAlert
+            && curStats.totalArmor >= coachAlert.before.totalArmor
+            && curStats.maxSlow >= coachAlert.before.maxSlow
+          ) {
+            coachAlert = null;
+          }
+          const drop = detectCoachStatDrop(lastValidLiveStats, curStats);
+          if (drop) {
+            coachDropStreak += 1;
+            if (coachDropStreak >= 2) {
+              coachAlert = drop;
+              lastValidLiveStats = curStats;
+              coachDropStreak = 0;
+            }
+          } else {
+            coachDropStreak = 0;
+            lastValidLiveStats = curStats;
+          }
+        }
+      } else {
+        lastValidLiveStats = null;
+        coachDropStreak = 0;
+      }
+
       for (const id of targetIds) {
         evalMap.set(id, evaluateTarget(id, inv));
       }
@@ -3130,20 +4359,186 @@ button { cursor: pointer; background: none; border: none; }
       }
       lastPlanResult = plan;
       lastImpactMap = impactMap;
-      renderGoalRail(plan);
-      renderHandDock(inv, plan);
-      renderFilterBars(evalMap);
     } else {
       lastPlanResult = null;
       lastImpactMap = impactMap;
-      renderGoalRail(null);
-      renderHandDock(inv, null);
+    }
+
+    if (hudMode) {
+      renderHudView(inv, bannedSet, evalMap, plan, impactMap);
+      renderLibraryModal(false);
+      updateClockDisplay();
+      return;
+    }
+
+    renderHeader();
+    renderStats(inv, bannedSet);
+    renderCoachBanner();
+    renderGoalRail(plan);
+    renderHandDock(inv, plan);
+    if (catalog && catalog.ready) {
+      renderFilterBars(evalMap);
     }
     renderGrid(inv, bannedSet, evalMap, impactMap);
     renderDetail(inv, evalMap, impactMap);
+    renderLibraryModal(false);
+    updateClockDisplay();
   }
 
   // Event wiring
+  function notifyNativeHud(nextHud) {
+    try {
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ordrHud) {
+        window.webkit.messageHandlers.ordrHud.postMessage(!!nextHud);
+      }
+    } catch (_) {}
+  }
+
+  function setHudMode(next, notifyNative = true) {
+    hudMode = !!next;
+    if (!hudMode && window.location.search.includes('hud=1')) {
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        sp.delete('hud');
+        const qs = sp.toString();
+        window.history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''));
+      } catch (_) {}
+    }
+    const targetHash = hudMode ? '#hud' : '';
+    if (window.location.hash !== targetHash) {
+      window.location.hash = targetHash;
+    }
+    if (notifyNative) notifyNativeHud(hudMode);
+    renderAll(true);
+  }
+
+  window.addEventListener('hashchange', () => {
+    const next = readUrlHudFlag();
+    if (next !== hudMode) {
+      hudMode = next;
+      notifyNativeHud(hudMode);
+      renderAll(true);
+    }
+  });
+
+  function openLibrary() {
+    libraryOpen = true;
+    loadPresets();
+    renderLibraryModal(true);
+    renderAll(true);
+  }
+
+  $libraryBtn.addEventListener('click', openLibrary);
+  $hudToggleBtn.addEventListener('click', () => setHudMode(!hudMode, true));
+  $libraryClose.addEventListener('click', () => {
+    libraryOpen = false;
+    renderAll(true);
+  });
+  $libraryModal.addEventListener('click', e => {
+    if (e.target === $libraryModal) {
+      libraryOpen = false;
+      renderAll(true);
+    }
+  });
+  $libraryBody.addEventListener('click', async e => {
+    const saveBtn = e.target.closest('[data-lib-save]');
+    if (saveBtn) {
+      await saveCurrentPreset($libPresetName ? $libPresetName.value : '');
+      return;
+    }
+    const impBtn = e.target.closest('[data-lib-import]');
+    if (impBtn) {
+      const dec = decodeBuildCode($libImportCode ? $libImportCode.value : '');
+      if (!dec) {
+        showToast(L().libImportBad);
+        return;
+      }
+      const compat = checkBuildCompatibility(dec.pins, catalog ? catalog.units : {}, recipesByTarget);
+      if (compat.valid.length === 0) {
+        showToast(L().libNoCompat);
+        return;
+      }
+      if (await persistPins(compat.valid)) {
+        $libImportCode.value = '';
+        showToast(L().libImportApplied(compat.valid.length, compat.total));
+        libraryOpen = false;
+        renderAll(true);
+      }
+      return;
+    }
+    const copyBtn = e.target.closest('[data-lib-copy]');
+    if (copyBtn) {
+      const code = copyBtn.dataset.libCopy || '';
+      if (code) {
+        const ok = await copyTextToClipboard(code);
+        showToast(ok ? L().libShareCopied : L().libCopyFail);
+      }
+      return;
+    }
+    const applyBtn = e.target.closest('[data-lib-apply]');
+    if (applyBtn) {
+      const pins = (applyBtn.dataset.libApply || '').split(',').filter(Boolean);
+      const compat = checkBuildCompatibility(pins, catalog ? catalog.units : {}, recipesByTarget);
+      if (compat.valid.length === 0) {
+        showToast(L().libNoCompat);
+        return;
+      }
+      if (await persistPins(compat.valid)) {
+        showToast(L().libAppliedToast(applyBtn.dataset.libName || ''));
+        libraryOpen = false;
+        renderAll(true);
+      }
+      return;
+    }
+    const delBtn = e.target.closest('[data-lib-del]');
+    if (delBtn) {
+      await deleteSavedPreset(delBtn.dataset.libDel);
+    }
+  });
+
+  $coachBanner.addEventListener('click', e => {
+    const dis = e.target.closest('[data-coach-dismiss]');
+    if (dis) {
+      coachAlert = null;
+      renderAll(true);
+      return;
+    }
+    const flt = e.target.closest('[data-coach-filter]');
+    if (flt) {
+      activeTier = 'all';
+      activeAttrs = new Set([flt.dataset.coachFilter]);
+      sortBy = flt.dataset.coachFilter === 'slow' ? 'slow' : 'armor';
+      $sortSel.value = sortBy;
+      coachAlert = null;
+      renderAll(true);
+    }
+  });
+
+  $hudRoot.addEventListener('click', e => {
+    const dis = e.target.closest('[data-coach-dismiss]');
+    if (dis) {
+      coachAlert = null;
+      renderAll(true);
+      return;
+    }
+    const exitBtn = e.target.closest('[data-hud-exit]');
+    if (exitBtn) { setHudMode(false, true); return; }
+    const libBtn = e.target.closest('[data-hud-open-lib]');
+    if (libBtn) { openLibrary(); return; }
+    const craft = e.target.closest('[data-craft]');
+    if (craft) {
+      e.stopPropagation();
+      handleCraftClick(craft.dataset.craftUid || '', craft.dataset.craft);
+      return;
+    }
+    const jump = e.target.closest('[data-hud-jump]');
+    if (jump) {
+      selectedUnitId = jump.dataset.hudJump;
+      setHudMode(false, true);
+      $detailBody.scrollTop = 0;
+    }
+  });
+
   $langSel.addEventListener('change', () => {
     langPref = $langSel.value;
     try { localStorage.setItem('ordr_helper_lang', langPref); } catch (_) {}
@@ -3174,6 +4569,11 @@ button { cursor: pointer; background: none; border: none; }
     if (toggle) {
       goalRailCollapsed = !goalRailCollapsed;
       renderAll(true);
+      return;
+    }
+    const libBtn = e.target.closest('[data-goal-lib]');
+    if (libBtn) {
+      openLibrary();
       return;
     }
     const clr = e.target.closest('[data-goal-clear]');
@@ -3348,9 +4748,66 @@ button { cursor: pointer; background: none; border: none; }
   });
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && selectedUnitId) {
-      selectedUnitId = null;
-      renderAll(true);
+    if (e.isComposing) return;
+    const el = e.target;
+    const tag = (el && el.tagName) ? el.tagName.toLowerCase() : '';
+    const typing = (tag === 'input' || tag === 'textarea' || tag === 'select' || !!(el && el.isContentEditable));
+    if (e.key === 'Escape') {
+      if (libraryOpen) {
+        libraryOpen = false;
+        renderAll(true);
+        return;
+      }
+      if (selectedUnitId) {
+        selectedUnitId = null;
+        renderAll(true);
+      }
+      return;
+    }
+    if (typing || libraryOpen || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.code === 'KeyH') {
+      if (e.repeat) return;
+      setHudMode(!hudMode, true);
+      return;
+    }
+    if (!hudMode) return;
+    if (e.key === 'ArrowDown' || e.code === 'KeyJ') {
+      if (lastHudTop5.length > 0) {
+        e.preventDefault();
+        const curIdx = Math.max(0, lastHudTop5.findIndex(x => x.u.id === hudFocusUnitId));
+        const nextIdx = (curIdx + 1) % lastHudTop5.length;
+        hudFocusUnitId = lastHudTop5[nextIdx].u.id;
+        renderAll(true);
+        const focusedEl = $hudRoot.querySelector('.hud-craft-row.kb-focus');
+        if (focusedEl && focusedEl.scrollIntoView) focusedEl.scrollIntoView({ block: 'nearest' });
+      }
+    } else if (e.key === 'ArrowUp' || e.code === 'KeyK') {
+      if (lastHudTop5.length > 0) {
+        e.preventDefault();
+        const curIdx = Math.max(0, lastHudTop5.findIndex(x => x.u.id === hudFocusUnitId));
+        const prevIdx = (curIdx - 1 + lastHudTop5.length) % lastHudTop5.length;
+        hudFocusUnitId = lastHudTop5[prevIdx].u.id;
+        renderAll(true);
+        const focusedEl = $hudRoot.querySelector('.hud-craft-row.kb-focus');
+        if (focusedEl && focusedEl.scrollIntoView) focusedEl.scrollIntoView({ block: 'nearest' });
+      }
+    } else if (e.key === 'Enter') {
+      if (e.repeat || tag === 'button') return;
+      const cur = lastHudTop5.find(x => x.u.id === hudFocusUnitId) || lastHudTop5[0];
+      if (cur && cur.u) {
+        e.preventDefault();
+        const cmd = cur.u.chat && cur.u.chat.length > 0 ? cur.u.chat[0] : '';
+        if (cmd) handleCraftClick(cur.u.id, cmd);
+        else { selectedUnitId = cur.u.id; setHudMode(false, true); }
+      }
+    } else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') {
+      if (e.repeat) return;
+      const idx = Number(e.code.slice(5)) - 1;
+      const pid = getActivePins()[idx];
+      if (pid && catalog && catalog.units && catalog.units[pid]) {
+        selectedUnitId = pid;
+        setHudMode(false, true);
+      }
     }
   });
 
@@ -3363,10 +4820,13 @@ button { cursor: pointer; background: none; border: none; }
         const changed = lastCatalogVersion && lastCatalogVersion !== data.version;
         lastCatalogVersion = data.version;
         indexCatalog(data);
-        renderAll(true);
         if (changed) {
+          lastValidLiveStats = null;
+          coachDropStreak = 0;
+          coachAlert = null;
           showToast(L().toastNewMap(data.mapLabel));
         }
+        renderAll(true);
       }
     } catch (_) {}
   }
@@ -3377,9 +4837,19 @@ button { cursor: pointer; background: none; border: none; }
       const data = await resp.json();
       if (data) {
         const wasInGame = liveState.inGame;
+        const nextSess = data.sessionId || '';
+        const sessionChanged = Boolean(nextSess && lastSessionId && nextSess !== lastSessionId);
         liveState = data;
-        if (wasInGame && !data.inGame) {
-          simPins = null;
+        if (nextSess) lastSessionId = nextSess;
+        if ((wasInGame && !data.inGame) || (!wasInGame && data.inGame) || sessionChanged) {
+          if (wasInGame && !data.inGame) {
+            simPins = null;
+            loadPresets();
+          }
+          goalAchievedAt = {};
+          lastValidLiveStats = null;
+          coachDropStreak = 0;
+          coachAlert = null;
         }
         if (pinsSaveInFlight === 0 && Array.isArray(data.pins)) {
           const rev = typeof data.pinsRev === 'number' ? data.pinsRev : 0;
@@ -3398,6 +4868,7 @@ button { cursor: pointer; background: none; border: none; }
   }
 
   loadCatalog().then(() => {
+    loadPresets();
     pollLive();
     setInterval(pollLive, 450);
   });

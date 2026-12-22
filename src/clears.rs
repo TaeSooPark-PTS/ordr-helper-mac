@@ -40,6 +40,8 @@ pub struct ClearRecord {
     pub banned: Vec<String>,
     pub save_file: Option<String>,
     pub save_snippet: Option<String>,
+    pub map_label: Option<String>,
+    pub milestones: Vec<(String, u64)>,
 }
 
 #[derive(Debug, Clone)]
@@ -90,6 +92,10 @@ pub struct ClearTracker {
     last_in_game_nanos: u128,
     baseline_files: HashMap<PathBuf, (u64, u128)>,
     last_fs_scan: Option<Instant>,
+    current_map_label: Option<String>,
+    session_map_label: Option<String>,
+    seen_unit_first_sec: HashMap<String, u64>,
+    match_milestones: Vec<(String, u64)>,
 }
 
 impl ClearTracker {
@@ -132,11 +138,43 @@ impl ClearTracker {
             last_in_game_nanos: 0,
             baseline_files,
             last_fs_scan: None,
+            current_map_label: None,
+            session_map_label: None,
+            seen_unit_first_sec: HashMap::new(),
+            match_milestones: Vec::new(),
         }
     }
 
     pub fn clears_path(&self) -> &Path {
         &self.clears_path
+    }
+
+    pub fn set_current_map_label(&mut self, label: &str) {
+        let trimmed = label.trim();
+        self.current_map_label = if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        };
+    }
+
+    /// `(elapsed_sec, is_partial)` for the active in-game match (`(0, false)` when not in a match).
+    pub fn current_elapsed_info(&self) -> (u64, bool) {
+        if self.active_session.is_empty() || self.post_game_deadline.is_some() {
+            return (0, false);
+        }
+        let sec = self
+            .match_started_at
+            .map(|t| t.elapsed().as_secs())
+            .unwrap_or(0);
+        (sec, !self.session_from_start)
+    }
+
+    pub fn current_milestones(&self) -> Vec<(String, u64)> {
+        if self.active_session.is_empty() || self.post_game_deadline.is_some() {
+            return Vec::new();
+        }
+        self.match_milestones.clone()
     }
 
     /// Total clears, including records moved to the archive file.
@@ -207,10 +245,30 @@ impl ClearTracker {
                 self.last_in_game_nanos = 0;
                 self.baseline_files = snapshot_dir_files(&self.custom_map_data_dir, 3);
                 self.last_fs_scan = Some(now);
+                self.session_map_label = self.current_map_label.clone();
+                self.seen_unit_first_sec.clear();
+                self.match_milestones.clear();
+            }
+            if self.session_map_label.is_none() && self.current_map_label.is_some() {
+                self.session_map_label = self.current_map_label.clone();
             }
             self.session_from_start |= snap.session_from_start;
             self.last_in_game_nanos = system_now_nanos();
             self.session_is_ordr |= !snap.record_items.is_empty();
+
+            // Record first-seen match elapsed timestamps for real unit codes (skip AI.. record items)
+            let elapsed_now = self
+                .match_started_at
+                .map(|t| now.saturating_duration_since(t).as_secs())
+                .unwrap_or(0);
+            for (code, &cnt) in &snap.units {
+                if cnt > 0 && !code.starts_with("AI") && !self.seen_unit_first_sec.contains_key(code) {
+                    self.seen_unit_first_sec.insert(code.clone(), elapsed_now);
+                    if self.match_milestones.len() < 128 {
+                        self.match_milestones.push((code.clone(), elapsed_now));
+                    }
+                }
+            }
 
             // Preserve the richest snapshot of this match in case victory clears units on screen
             if snap.owned_unit_total > 0 || self.rich_in_game_snap.is_none() {
@@ -444,7 +502,15 @@ impl ClearTracker {
                 existing.duration_sec = duration_sec;
                 existing.duration_partial = duration_partial;
             }
+            let pinned_map = self.session_map_label.clone().or_else(|| self.current_map_label.clone());
+            if existing.map_label.is_none() && pinned_map.is_some() {
+                existing.map_label = pinned_map;
+            }
+            if self.match_milestones.len() > existing.milestones.len() {
+                existing.milestones = self.match_milestones.clone();
+            }
         } else {
+            let pinned_map = self.session_map_label.clone().or_else(|| self.current_map_label.clone());
             self.records.push(ClearRecord {
                 session_id,
                 cleared_at_unix: now_unix,
@@ -466,6 +532,8 @@ impl ClearTracker {
                 banned: snap.banned.clone(),
                 save_file,
                 save_snippet,
+                map_label: pinned_map,
+                milestones: self.match_milestones.clone(),
             });
         }
 
@@ -661,7 +729,16 @@ pub fn serialize_records(records: &[ClearRecord]) -> String {
         push_opt_str(&mut out, "evolution_code", &r.evolution_code, true);
         push_str_array(&mut out, "banned", &r.banned, true);
         push_opt_str(&mut out, "save_file", &r.save_file, true);
-        push_opt_str(&mut out, "save_snippet", &r.save_snippet, false);
+        push_opt_str(&mut out, "save_snippet", &r.save_snippet, true);
+        push_opt_str(&mut out, "map_label", &r.map_label, true);
+        out.push_str("    \"milestones\": [");
+        for (i, (code, sec)) in r.milestones.iter().enumerate() {
+            if i > 0 {
+                out.push_str(", ");
+            }
+            out.push_str(&format!("[\"{}\", {}]", esc(code), sec));
+        }
+        out.push_str("]\n");
         out.push_str("  }");
     }
     out.push_str("\n]\n");
@@ -758,6 +835,22 @@ pub fn parse_records(input: &str) -> Option<Vec<ClearRecord>> {
             banned: get_str_vec("banned"),
             save_file: get_str("save_file"),
             save_snippet: get_str("save_snippet"),
+            map_label: get_str("map_label"),
+            milestones: match map.get("milestones") {
+                Some(JsonVal::Arr(ms)) => ms
+                    .iter()
+                    .filter_map(|entry| {
+                        let JsonVal::Arr(pair) = entry else { return None };
+                        if pair.len() != 2 {
+                            return None;
+                        }
+                        let JsonVal::Str(code) = &pair[0] else { return None };
+                        let JsonVal::Num(sec) = &pair[1] else { return None };
+                        Some((code.clone(), (*sec).max(0) as u64))
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            },
         });
     }
     Some(records)
@@ -1094,6 +1187,43 @@ mod tests {
         assert_eq!(legacy.len(), 1);
         assert!(!legacy[0].duration_partial);
         assert_eq!(legacy[0].duration_sec, 120);
+    }
+
+    #[test]
+    fn session_map_label_and_milestones_exclude_ai_codes_and_roundtrip() {
+        let fx = Fixture::new("milestones");
+        let mut tracker = fx.tracker();
+        tracker.set_current_map_label("ORDR_S2_2.334[R]");
+        let t0 = Instant::now();
+        let mut snap = ordr_snap("sess-ms");
+        assert!(tracker.observe_at(&snap, t0).is_none());
+
+        // Map changes later (e.g., user downloads a newer map before match ends)
+        tracker.set_current_map_label("ORDR_S2_2.335[R]");
+
+        // New unit appears 12 seconds later; AI00 must be skipped in milestones
+        snap.units.insert("H099".into(), 1);
+        assert!(tracker.observe_at(&snap, t0 + Duration::from_secs(12)).is_none());
+
+        let live_ms = tracker.current_milestones();
+        assert!(live_ms.iter().any(|(c, s)| c == "300h" && *s == 0));
+        assert!(live_ms.iter().any(|(c, s)| c == "H099" && *s == 12));
+        assert!(!live_ms.iter().any(|(c, _)| c.starts_with("AI")));
+
+        snap.local_player_game_result = PLAYER_GAME_RESULT_VICTORY;
+        tracker.observe_at(&snap, t0 + Duration::from_secs(15)).expect("victory");
+
+        let reloaded = load_records(&fx.clears_path);
+        assert_eq!(reloaded.len(), 1);
+        // Session map label stayed locked to the map played during the match
+        assert_eq!(reloaded[0].map_label.as_deref(), Some("ORDR_S2_2.334[R]"));
+        assert!(reloaded[0].milestones.iter().any(|(c, s)| c == "H099" && *s == 12));
+        assert!(!reloaded[0].milestones.iter().any(|(c, _)| c.starts_with("AI")));
+
+        // Round-trip serialization must remain byte-identical
+        let text = fs::read_to_string(&fx.clears_path).unwrap();
+        let reparsed = parse_records(&text).unwrap();
+        assert_eq!(serialize_records(&reparsed), text);
     }
 
     #[test]

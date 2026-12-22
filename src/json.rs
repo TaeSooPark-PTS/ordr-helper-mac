@@ -182,10 +182,19 @@ impl<'a> JsonParser<'a> {
                     _ => return None,
                 }
             } else {
-                let s = std::str::from_utf8(&self.bytes[self.pos..]).ok()?;
-                let ch = s.chars().next()?;
-                out.push(ch);
-                self.pos += ch.len_utf8();
+                let start = self.pos;
+                while self.pos < self.bytes.len() {
+                    let b = self.bytes[self.pos];
+                    if b == b'"' || b == b'\\' || b < 0x20 {
+                        break;
+                    }
+                    self.pos += 1;
+                }
+                if self.pos == start {
+                    return None;
+                }
+                let s = std::str::from_utf8(&self.bytes[start..self.pos]).ok()?;
+                out.push_str(s);
             }
         }
         None

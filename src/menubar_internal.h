@@ -58,6 +58,8 @@ extern NSString *const kAutoChatPrefKey;
 extern NSString *const kGuardPrefKey;
 extern NSString *const kOverlayAlphaPrefKey;
 extern NSString *const kOverlayFramePrefKey;
+extern NSString *const kOverlayHudFramePrefKey;
+extern NSString *const kOverlayHudModePrefKey;
 extern NSString *const kQuickCmdsPrefKey;
 extern NSString *const kAppSupportRelDir;
 extern NSString *const kClearsRelPath;
@@ -81,6 +83,7 @@ BOOL set_login_item_enabled(BOOL enabled, BOOL interactive);
 // Menu bar items
 @property (strong) NSStatusItem *statusItem;
 @property (strong) NSMenuItem *overlayToggleMenuItem;
+@property (strong) NSMenuItem *overlayHudMenuItem;
 @property (strong) NSMenuItem *overlayClickThroughMenuItem;
 @property (strong) NSMenuItem *stateLine;
 @property (strong) NSMenuItem *extraLine;
@@ -103,6 +106,7 @@ BOOL set_login_item_enabled(BOOL enabled, BOOL interactive);
 @property (strong) NSTextField *winServerLabel;
 @property (strong) NSTextField *winOffsetLabel;
 @property (strong) NSButton *winOverlayBtn;
+@property (strong) NSButton *winHudBtn;
 @property (strong) NSSlider *winOverlayAlphaSlider;
 @property (strong) NSTextField *winOverlayAlphaLabel;
 @property (strong) NSButton *winOverlayClickThroughCheck;
@@ -119,11 +123,14 @@ BOOL set_login_item_enabled(BOOL enabled, BOOL interactive);
 @property (strong) WKWebView *overlayWebView;
 @property (strong) NSSlider *overlayBarSlider;
 @property (strong) NSTextField *overlayBarAlphaLabel;
+@property (strong) NSButton *overlayBarHudBtn;
 @property (strong) NSButton *overlayBarClickThroughBtn;
 @property (strong) NSTextField *overlayBarAlphaTitle;
 @property (strong) NSView *overlayQuickBarContainer;
 @property (assign) double overlayAlpha;
 @property (assign) BOOL overlayClickThrough;
+@property (assign) BOOL overlayHudMode;
+@property (assign) BOOL overlaySwitchingMode;
 
 // Quick commands
 @property (strong) NSArray<NSString *> *quickCommands;
@@ -149,6 +156,7 @@ BOOL set_login_item_enabled(BOOL enabled, BOOL interactive);
 @property (assign) EventHandlerRef hotKeyHandler;
 @property (assign) EventHotKeyRef hotKeyOverlayRef;
 @property (assign) EventHotKeyRef hotKeyClickThroughRef;
+@property (assign) EventHotKeyRef hotKeyHudRef;
 
 // Core (menubar.m)
 - (void)registerGlobalHotKeys;
@@ -187,11 +195,14 @@ BOOL set_login_item_enabled(BOOL enabled, BOOL interactive);
 - (void)quitApp:(id)sender;
 @end
 
-@interface OrdrMenuController (Overlay)
+@interface OrdrMenuController (Overlay) <WKScriptMessageHandler>
 - (void)openOverlay;
 - (void)destroyOverlay;
+- (void)saveCurrentOverlayFrame;
 - (void)syncOverlayControls;
 - (void)toggleOverlay:(id)sender;
+- (void)setOverlayHudMode:(BOOL)hud syncWeb:(BOOL)syncWeb;
+- (void)toggleOverlayHudMode:(id)sender;
 - (void)overlayAlphaChanged:(id)sender;
 - (void)toggleOverlayClickThrough:(id)sender;
 - (void)toggleOverlayClickThroughFromWindow:(id)sender;
