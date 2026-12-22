@@ -2152,7 +2152,7 @@ fn decompress_mpq_sector(raw: &[u8], max_out: usize) -> Option<Vec<u8>> {
     }
 }
 
-fn zlib_decompress(src: &[u8], hint_max: usize) -> Option<Vec<u8>> {
+pub(crate) fn zlib_decompress(src: &[u8], hint_max: usize) -> Option<Vec<u8>> {
     let cap_limit = hint_max.clamp(4096, 8 * 1024 * 1024);
     let mut cap = hint_max.clamp(4096, 262_144);
     loop {

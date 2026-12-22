@@ -314,6 +314,10 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
     self.clearsLine.enabled = NO;
     [menu addItem:self.clearsLine];
 
+    self.savesLine = [[NSMenuItem alloc] initWithTitle:ordr_tr(@"세이브 백업: 확인 중…", @"Save backups: checking…", @"セーブ保存: 確認中…", @"存档备份：检查中…") action:nil keyEquivalent:@""];
+    self.savesLine.enabled = NO;
+    [menu addItem:self.savesLine];
+
     self.postchatLine = [[NSMenuItem alloc] initWithTitle:ordr_tr(@"최근 ⚒ 명령어: 없음", @"Last ⚒ command: None", @"直近 ⚒ コマンド: なし", @"最近 ⚒ 指令：无") action:nil keyEquivalent:@""];
     self.postchatLine.enabled = NO;
     [menu addItem:self.postchatLine];
@@ -351,6 +355,18 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
                                                   keyEquivalent:@"s"];
     manualClear.target = self;
     [menu addItem:manualClear];
+
+    NSMenuItem *openSaves = [[NSMenuItem alloc] initWithTitle:ordr_tr(@"세이브 · 백업 관리…", @"Save Backup Manager…", @"セーブ・バックアップ管理…", @"存档与备份管理…")
+                                                       action:@selector(showSavesWindow:)
+                                                keyEquivalent:@"b"];
+    openSaves.target = self;
+    [menu addItem:openSaves];
+
+    NSMenuItem *backupSaves = [[NSMenuItem alloc] initWithTitle:ordr_tr(@"세이브 지금 백업", @"Back Up Saves Now", @"セーブを今すぐバックアップ", @"立即备份存档")
+                                                         action:@selector(backupSavesNow:)
+                                                  keyEquivalent:@""];
+    backupSaves.target = self;
+    [menu addItem:backupSaves];
 
     NSMenuItem *openRules = [[NSMenuItem alloc] initWithTitle:ordr_tr(@"애드온 규칙 편집 (addon_rules.json)", @"Edit Addon Rules (addon_rules.json)", @"アドオンルール編集 (addon_rules.json)", @"编辑规则文件 (addon_rules.json)")
                                                        action:@selector(triggerOpenRules:)
@@ -442,7 +458,7 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
 }
 
 - (void)buildMiniWindow {
-    NSRect frame = NSMakeRect(0, 0, 412, 574);
+    NSRect frame = NSMakeRect(0, 0, 412, 648);
     NSWindow *win = self.panelWindow;
     if (!win) {
         NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable;
@@ -651,8 +667,32 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
     [c2 addSubview:self.winLoginCheck];
     [root addSubview:card2];
 
+    // Save Backup Card
+    NSView *cardSaves = make_card(NSMakeRect(16, 450, 380, 66));
+    NSView *cS = ((NSBox *)cardSaves).contentView;
+    self.winSavesLabel = make_label(NSMakeRect(12, 10, 356, 18),
+                                    ordr_tr(@"세이브 백업: 확인 중…", @"Save backups: checking…", @"セーブ保存: 確認中…", @"存档备份：检查中…"),
+                                    [NSFont systemFontOfSize:12.0 weight:NSFontWeightMedium],
+                                    [NSColor labelColor]);
+    [cS addSubview:self.winSavesLabel];
+
+    NSButton *openSavesBtn = make_button(NSMakeRect(12, 34, 174, 24),
+                                         ordr_tr(@"세이브 · 백업 관리", @"Manage Backups", @"バックアップ管理", @"存档与备份管理"),
+                                         self,
+                                         @selector(showSavesWindow:));
+    openSavesBtn.controlSize = NSControlSizeSmall;
+    [cS addSubview:openSavesBtn];
+
+    NSButton *backupNowBtn = make_button(NSMakeRect(194, 34, 174, 24),
+                                         ordr_tr(@"지금 백업", @"Back Up Now", @"今すぐ保存", @"立即备份"),
+                                         self,
+                                         @selector(backupSavesNow:));
+    backupNowBtn.controlSize = NSControlSizeSmall;
+    [cS addSubview:backupNowBtn];
+    [root addSubview:cardSaves];
+
     // Card 3: Clears log & Stats Viewer
-    NSView *card3 = make_card(NSMakeRect(16, 450, 380, 66));
+    NSView *card3 = make_card(NSMakeRect(16, 524, 380, 66));
     NSView *c3 = ((NSBox *)card3).contentView;
 
     self.winClearsLabel = make_label(NSMakeRect(12, 10, 356, 18),
@@ -677,28 +717,28 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
     [root addSubview:card3];
 
     // Footer buttons
-    NSButton *rulesBtn = make_button(NSMakeRect(16, 528, 92, 24),
+    NSButton *rulesBtn = make_button(NSMakeRect(16, 602, 92, 24),
                                      ordr_tr(@"규칙 설정", @"Rules", @"ルール設定", @"规则设置"),
                                      self,
                                      @selector(triggerOpenRules:));
     rulesBtn.controlSize = NSControlSizeSmall;
     [root addSubview:rulesBtn];
 
-    NSButton *mapDirBtn = make_button(NSMakeRect(114, 528, 88, 24),
+    NSButton *mapDirBtn = make_button(NSMakeRect(114, 602, 88, 24),
                                       ordr_tr(@"맵 폴더", @"Maps", @"マップ", @"地图文件夹"),
                                       self,
                                       @selector(openMapsFolder:));
     mapDirBtn.controlSize = NSControlSizeSmall;
     [root addSubview:mapDirBtn];
 
-    NSButton *rescanBtn = make_button(NSMakeRect(208, 528, 92, 24),
+    NSButton *rescanBtn = make_button(NSMakeRect(208, 602, 92, 24),
                                       ordr_tr(@"재스캔", @"Rescan", @"再スキャン", @"重新扫描"),
                                       self,
                                       @selector(triggerRescan:));
     rescanBtn.controlSize = NSControlSizeSmall;
     [root addSubview:rescanBtn];
 
-    NSButton *quitBtn = make_button(NSMakeRect(314, 528, 82, 24),
+    NSButton *quitBtn = make_button(NSMakeRect(314, 602, 82, 24),
                                     ordr_tr(@"완전 종료", @"Quit", @"終了", @"退出"),
                                     self,
                                     @selector(quitApp:));
@@ -706,6 +746,8 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
     [root addSubview:quitBtn];
 
     self.panelWindow = win;
+    // The status line is only sent when it changes, so freshly built controls take the last one.
+    [self applySavesSummary:self.savesSummary warning:self.savesSummaryWarning];
 }
 
 // MARK: - Quick Commands Bar Helpers
@@ -837,6 +879,11 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
 }
 
 - (void)refreshLocalizedUI {
+    // First, so that everything rebuilt below already gets its text from Rust in the new language.
+    if (g_on_lang_changed) {
+        g_on_lang_changed((int32_t)ordr_current_lang());
+    }
+    self.savesNoteActive = NO;
     BOOL autoChat = [[NSUserDefaults standardUserDefaults] boolForKey:kAutoChatPrefKey];
     NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
     BOOL guardOn = ([ud objectForKey:kGuardPrefKey] == nil) ? YES : [ud boolForKey:kGuardPrefKey];
@@ -858,8 +905,18 @@ static OSStatus carbon_hotkey_callback(EventHandlerCallRef nextHandler, EventRef
             [self showClearsWindow:nil];
         }
     }
-    if (g_on_lang_changed) {
-        g_on_lang_changed((int32_t)ordr_current_lang());
+    if (self.savesWindow) {
+        BOOL wasVis = self.savesWindow.visible;
+        NSRect frame = self.savesWindow.frame;
+        NSString *selected = [self selectedSaveID];
+        [self.savesWindow orderOut:nil];
+        self.savesWindow = nil;
+        if (wasVis) {
+            [self buildSavesWindowIfNeeded];
+            [self.savesWindow setFrame:frame display:NO];
+            [self selectSaveWithID:selected];
+            [self showSavesWindow:nil];
+        }
     }
 }
 

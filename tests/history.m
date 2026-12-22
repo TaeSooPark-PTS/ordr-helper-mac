@@ -1,6 +1,98 @@
 #import "menubar_internal.h"
 #include <assert.h>
 
+// Rust side of the save backup FFI is not linked here. The window must only reach it from actions.
+char *ordr_saves_snapshot_json(void) { return NULL; }
+char *ordr_saves_backup_now(void) { return NULL; }
+char *ordr_saves_restore(const char *backup_id) { return NULL; }
+int32_t ordr_saves_set_auto_backup(int32_t enabled) { return 0; }
+char *ordr_saves_set_mirror_dir(const char *path) { return NULL; }
+char *ordr_saves_refresh_json(void) { return NULL; }
+void ordr_free_str(char *ptr) { free(ptr); }
+
+/// No view may leave its card, window or overlap another one.
+static void check_layout(NSView *root) {
+    NSMutableArray<NSView *> *parents = [NSMutableArray arrayWithObject:root];
+    for (NSView *v in root.subviews) {
+        if ([v isKindOfClass:NSBox.class]) [parents addObject:((NSBox *)v).contentView];
+    }
+    for (NSView *parent in parents) {
+        for (NSView *a in parent.subviews) {
+            assert(a.frame.size.width > 0 && a.frame.size.height > 0);
+            assert(NSContainsRect(parent.bounds, a.frame));
+            for (NSView *b in parent.subviews) {
+                assert(a == b || !NSIntersectsRect(a.frame, b.frame));
+            }
+        }
+    }
+}
+
+static void test_saves_window(OrdrMenuController *ui) {
+    NSMutableDictionary *backup = [@{@"id": @"1766000000_abcdef12_0", @"profileName": @"Tester#1",
+                                     @"relDir": @"ORDR2/ORDR2_Tester#1", @"kind": @"auto",
+                                     @"complete": @YES, @"fileCount": @19, @"totalBytes": @4096,
+                                     @"backedUpUnix": @1766000000, @"source": @"both"} mutableCopy];
+    NSMutableDictionary *newer = [backup mutableCopy];
+    newer[@"id"] = @"1766000100_abcdef13_0";
+    NSMutableDictionary *data = [@{@"autoBackup": @YES, @"mirrorDir": NSNull.null, @"mirrorState": @"unset",
+                                   @"localBackupDir": @"/tmp/save_backups", @"backups": @[backup],
+                                   @"profiles": @[@{@"profileName": @"Tester#1", @"expectedChunks": @17,
+                                                    @"presentChunks": @17, @"complete": @YES}]} mutableCopy];
+    [ui buildSavesWindowIfNeeded];
+    assert([ui.savesProfileLabel.stringValue containsString:@"대기 중"]);
+    [ui applySavesSnapshot:data];
+    assert([ui.savesProfileLabel.stringValue containsString:@"17/17"]);
+    assert([ui.savesProfileLabel.stringValue containsString:@"정상"]);
+    assert(ui.savesTable.numberOfRows == 1 && !ui.savesRestoreBtn.enabled && !ui.savesMirrorClear.enabled);
+    [ui.savesTable selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
+    assert(ui.savesRestoreBtn.enabled);
+
+    // A newer backup arriving must not move the selection to a different backup.
+    data[@"backups"] = @[newer, backup];
+    data[@"profiles"] = @[@{@"profileName": @"Tester#1", @"expectedChunks": NSNull.null, @"complete": @NO}];
+    data[@"mirrorDir"] = @"/Volumes/SSD";
+    data[@"mirrorStatus"] = @"offline";
+    [ui applySavesSnapshot:data];
+    assert(ui.savesTable.numberOfRows == 2 && ui.savesTable.selectedRow == 1);
+    assert([ui.savesProfileLabel.stringValue containsString:@"불완전"]);
+    assert(ui.savesMirrorClear.enabled && [ui.savesMirrorBadge.stringValue isEqual:@"offline"]);
+
+    // An answer that was overtaken by a newer one is ignored.
+    data[@"revision"] = @5;
+    [ui applySavesSnapshot:data];
+    [ui applySavesSnapshot:@{@"revision": @4, @"backups": @[]}];
+    assert(ui.savesTable.numberOfRows == 2 && [[ui selectedSaveID] isEqual:backup[@"id"]]);
+
+    // The confirmation names the exact folder and warns about damaged copies only.
+    NSMutableDictionary *torn = [backup mutableCopy];
+    torn[@"complete"] = @NO;
+    torn[@"backedUpUnix"] = @0;
+    for (int32_t lang = ORDRLangKo; lang <= ORDRLangZh; lang++) {
+        ordr_set_lang_override_for_test(lang);
+        NSAlert *healthy = [ui restoreAlertForSave:backup], *damaged = [ui restoreAlertForSave:torn];
+        assert([healthy.messageText containsString:@"Tester#1"]);
+        assert([healthy.informativeText containsString:@"ORDR2/ORDR2_Tester#1"]);
+        assert(![healthy.informativeText containsString:@"⚠"] && [damaged.informativeText containsString:@"⚠"]);
+        assert([damaged.messageText hasSuffix:@"· -"]);
+    }
+
+    // Every language fits at the default and at the minimum window size.
+    for (int32_t lang = ORDRLangKo; lang <= ORDRLangZh; lang++) {
+        ordr_set_lang_override_for_test(lang);
+        ui.savesWindow = nil;
+        [ui buildSavesWindowIfNeeded];
+        [ui buildMiniWindow];
+        check_layout(ui.panelWindow.contentView);
+        assert(NSEqualSizes(ui.savesWindow.contentView.frame.size, NSMakeSize(680, 480)));
+        check_layout(ui.savesWindow.contentView);
+        assert(NSEqualSizes(ui.savesWindow.contentMinSize, NSMakeSize(640, 400)));
+        [ui.savesWindow setContentSize:NSMakeSize(640, 400)];
+        assert(NSEqualSizes(ui.savesWindow.contentView.frame.size, NSMakeSize(640, 400)));
+        check_layout(ui.savesWindow.contentView);
+    }
+    ordr_set_lang_override_for_test(ORDRLangKo);
+}
+
 static void write_records(NSString *path, NSArray *records) {
     NSData *data = [NSJSONSerialization dataWithJSONObject:records options:0 error:nil];
     assert([data writeToFile:path atomically:YES]);
@@ -76,6 +168,8 @@ int main(int argc, const char *argv[]) {
         assert(ui.clearRows.count == 0 && !ui.clearExport.enabled);
         assert([ui.statAvgVal.stringValue isEqual:@"-"]);
         assert(![ui.clearDetails.string containsString:@"2enA"]);
+
+        test_saves_window(ui);
 
         // Verify 4-language auto/manual switching on clear stats formatting (EN / JA / ZH).
         ui.clearSearch.stringValue = @"";

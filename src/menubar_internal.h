@@ -3,6 +3,7 @@
 //   menubar_i18n.m     4-language auto-detection & localization (KO / EN / JA / ZH)
 //   menubar_overlay.m  on-demand WKWebView overlay (category Overlay)
 //   menubar_clears.m   clear history & stats window (category Clears)
+//   menubar_saves.m    save backup & restore window (category Saves)
 //   menubar_chat.m     ⚒ postchat: clipboard + optional auto-typing into Warcraft III
 //   menubar_login.m    "launch at login" (SMAppService with legacy LaunchAgent fallback)
 #pragma once
@@ -88,6 +89,7 @@ BOOL set_login_item_enabled(BOOL enabled, BOOL interactive);
 @property (strong) NSMenuItem *stateLine;
 @property (strong) NSMenuItem *extraLine;
 @property (strong) NSMenuItem *clearsLine;
+@property (strong) NSMenuItem *savesLine;
 @property (strong) NSMenuItem *postchatLine;
 @property (strong) NSMenuItem *serverLine;
 @property (strong) NSMenuItem *offsetLine;
@@ -117,6 +119,7 @@ BOOL set_login_item_enabled(BOOL enabled, BOOL interactive);
 @property (strong) NSButton *winGuardCheck;
 @property (strong) NSButton *winLoginCheck;
 @property (strong) NSTextField *winClearsLabel;
+@property (strong) NSTextField *winSavesLabel;
 
 // On-demand floating WKWebView overlay (nil when closed -> 0 MB extra RAM)
 @property (strong) NSPanel *overlayPanel;
@@ -151,6 +154,26 @@ BOOL set_login_item_enabled(BOOL enabled, BOOL interactive);
 @property (strong) NSTextView *clearDetails;
 @property (strong) NSTextField *clearCount;
 @property (assign) BOOL historyIncomplete;
+
+// Save Backup Manager Window
+@property (strong) NSWindow *savesWindow;
+@property (strong) NSTableView *savesTable;
+@property (strong) id savesSource;
+@property (strong) NSDictionary *savesData;
+@property (strong) NSTextField *savesProfileLabel;
+@property (strong) NSButton *savesAutoCheck;
+@property (strong) NSTextField *savesLocalPath;
+@property (strong) NSTextField *savesMirrorPath;
+@property (strong) NSTextField *savesMirrorBadge;
+@property (strong) NSButton *savesMirrorClear;
+@property (strong) NSButton *savesRestoreBtn;
+@property (strong) NSTextField *savesFeedback;
+@property (assign) BOOL savesRestoring;
+@property (assign) NSUInteger savesRestoreToken;
+@property (copy) NSString *savesSummary;
+@property (assign) BOOL savesSummaryWarning;
+@property (assign) BOOL savesNoteActive;
+@property (assign) NSUInteger savesNoteToken;
 
 // Carbon Global HotKeys (zero extra permissions required)
 @property (assign) EventHandlerRef hotKeyHandler;
@@ -218,6 +241,18 @@ BOOL set_login_item_enabled(BOOL enabled, BOOL interactive);
 - (void)exportClears:(id)sender;
 - (void)copySelectedClear:(id)sender;
 - (void)openClearsLog:(id)sender;
+@end
+
+@interface OrdrMenuController (Saves)
+- (void)buildSavesWindowIfNeeded;
+- (void)showSavesWindow:(id)sender;
+- (void)reloadSavesWindowData;
+- (void)applySavesSnapshot:(NSDictionary *)data;
+- (void)applySavesSummary:(NSString *)line warning:(BOOL)warning;
+- (void)backupSavesNow:(id)sender;
+- (NSString *)selectedSaveID;
+- (void)selectSaveWithID:(NSString *)backupID;
+- (NSAlert *)restoreAlertForSave:(NSDictionary *)backup;
 @end
 
 extern OrdrMenuController *g_controller;

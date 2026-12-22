@@ -177,6 +177,13 @@ impl ClearTracker {
         self.match_milestones.clone()
     }
 
+    /// Accepts the current `CustomMapData` contents as already seen. Called after a save restore,
+    /// which must not look like the game writing a save.
+    pub fn refresh_baseline(&mut self) {
+        self.baseline_files = snapshot_dir_files(&self.custom_map_data_dir, 3);
+        self.pending_save = None;
+    }
+
     /// Total clears, including records moved to the archive file.
     pub fn total_count(&self) -> usize {
         self.records.len() + self.archived_count
@@ -609,6 +616,10 @@ fn walk_dir(dir: &Path, depth: usize, max_depth: usize, out: &mut HashMap<PathBu
         let path = entry.path();
         let Ok(meta) = entry.metadata() else { continue };
         if meta.is_dir() {
+            // Hidden folders are staging areas of a save restore, never game output.
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
             walk_dir(&path, depth + 1, max_depth, out);
         } else if meta.is_file() {
             let ext = path
@@ -1019,6 +1030,44 @@ mod tests {
         let r = &load_records(&fx.clears_path)[0];
         assert_eq!(r.trigger, "memory_victory+custom_map_data");
         assert_eq!(r.save_snippet.as_deref(), Some("-load FINAL-CODE"));
+    }
+
+    #[test]
+    fn restored_save_is_never_recorded_as_a_clear() {
+        let fx = Fixture::new("restore");
+        let mut tracker = fx.tracker();
+        let t0 = Instant::now();
+        let mut snap = ordr_snap("sess-restore");
+        assert!(tracker.observe_at(&snap, t0).is_none());
+
+        // Staging folders of a running or interrupted restore are invisible.
+        for dir in [".ordr_restore_tmp_0_ORDR2_P#1", ".ordr_old_ORDR2_P#1"] {
+            let dir = fx.cmd_dir.join("ORD").join(dir);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("0.txt"), "staged").unwrap();
+        }
+        assert!(tracker.poll_custom_map_data_change().is_none());
+
+        // A restore during the match is not attached to the victory that follows.
+        fx.write_save("0.txt", "RESTORED");
+        assert!(tracker.observe_at(&snap, t0 + TICK).is_none());
+        assert!(tracker.pending_save.is_some());
+        tracker.refresh_baseline();
+        assert!(tracker.pending_save.is_none());
+        snap.local_player_game_result = PLAYER_GAME_RESULT_VICTORY;
+        tracker.observe_at(&snap, t0 + TICK * 2).expect("victory clear");
+        let r = &load_records(&fx.clears_path)[0];
+        assert_eq!((r.trigger.as_str(), r.save_file.as_deref()), ("memory_victory", None));
+
+        // Nor does a restore right after a match count as its end-of-game save.
+        let mut out = ordr_snap("sess-restore-2");
+        assert!(tracker.observe_at(&out, t0 + TICK * 3).is_none());
+        out.in_game = false;
+        std::thread::sleep(Duration::from_millis(20));
+        fx.write_save("0.txt", "RESTORED-AGAIN");
+        tracker.refresh_baseline();
+        assert!(tracker.observe_at(&out, t0 + TICK * 5).is_none());
+        assert_eq!(tracker.total_count(), 1);
     }
 
     #[test]
