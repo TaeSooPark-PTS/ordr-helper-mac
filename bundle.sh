@@ -19,7 +19,7 @@ if [ "${UNIVERSAL:-0}" = 1 ]; then
     for arch in arm64 x86_64; do
         lipo -archs "$binary" | grep -qw "$arch"
         # These methods only exist in category objects that can be dropped by the linker.
-        for method in buildClearsWindowIfNeeded reloadOverlay:; do
+        for method in buildClearsWindowIfNeeded buildSavesWindowIfNeeded reloadOverlay:; do
             strings -arch "$arch" "$binary" | grep -Fx "$method" >/dev/null
         done
     done

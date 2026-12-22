@@ -2,23 +2,37 @@ use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::thread;
 use std::time::Duration;
 
 use crate::json::{escape_json, parse_json, JsonVal};
-use crate::map_extract::{is_safe_fourcc, MapCatalog};
+use crate::map_extract::{is_safe_fourcc, zlib_decompress, MapCatalog};
 use crate::pins::{parse_pins_segment, PinStore};
 use crate::presets::{
     format_presets_response, ClearInsightsCache, PresetError, PresetStore,
 };
 use crate::reader::Snapshot;
+use crate::saves::{lock, restored_message, result_json, SaveError, SaveManager};
 
 pub const DEFAULT_PORT: u16 = 25625;
 pub const API_VERSION: u32 = 1;
 
 /// Embedded self-contained local ORDR mix helper UI (0 external network dependencies).
-const HELPER_UI_HTML: &str = include_str!("helper_ui.html");
+/// Compressed by build.rs: `<u32 LE original size><zlib stream>`.
+static HELPER_UI_ZLIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/helper_ui.html.zlib"));
+
+fn helper_ui_html() -> &'static str {
+    static HTML: OnceLock<String> = OnceLock::new();
+    HTML.get_or_init(|| {
+        let (len, packed) = HELPER_UI_ZLIB.split_at(4);
+        let len = u32::from_le_bytes([len[0], len[1], len[2], len[3]]) as usize;
+        zlib_decompress(packed, len)
+            .filter(|html| html.len() == len)
+            .and_then(|html| String::from_utf8(html).ok())
+            .expect("embedded helper UI is damaged")
+    })
+}
 
 /// Upper bound on concurrently handled connections; extra connections are closed immediately.
 const MAX_CONNECTIONS: usize = 32;
@@ -50,6 +64,7 @@ impl LocalServer {
         catalog: Arc<RwLock<MapCatalog>>,
         pins: Arc<PinStore>,
         presets: Arc<PresetStore>,
+        saves: Arc<Mutex<SaveManager>>,
         clears_path: PathBuf,
         on_postchat: PostChatHandler,
     ) -> Result<Self, String> {
@@ -90,6 +105,7 @@ impl LocalServer {
                     let cat_ref = Arc::clone(&catalog);
                     let pins_ref = Arc::clone(&pins);
                     let presets_ref = Arc::clone(&presets);
+                    let saves_ref = Arc::clone(&saves);
                     let insights_ref = Arc::clone(&insights_cache);
                     let chat_ref = Arc::clone(&on_postchat);
                     // If spawning fails the closure (and `guard`) is dropped, releasing the slot.
@@ -102,6 +118,7 @@ impl LocalServer {
                             &cat_ref,
                             &pins_ref,
                             &presets_ref,
+                            &saves_ref,
                             &insights_ref,
                             &chat_ref,
                         );
@@ -292,6 +309,7 @@ fn handle_client(
     catalog: &Arc<RwLock<MapCatalog>>,
     pins: &Arc<PinStore>,
     presets: &Arc<PresetStore>,
+    saves: &Arc<Mutex<SaveManager>>,
     insights_cache: &Arc<ClearInsightsCache>,
     on_postchat: &PostChatHandler,
 ) {
@@ -331,6 +349,7 @@ fn handle_client(
     let mut has_local_hdr = false;
     let mut cl_state = ContentLengthState::Absent;
     let mut has_transfer_encoding = false;
+    let mut has_duplicate = false;
     for line in lines {
         if line.is_empty() {
             break;
@@ -339,9 +358,9 @@ fn handle_client(
             let kl = k.trim().to_ascii_lowercase();
             let val = v.trim();
             if kl == "host" {
-                host = Some(val.to_string());
+                has_duplicate |= host.replace(val.to_string()).is_some();
             } else if kl == "origin" {
-                origin = Some(val.to_string());
+                has_duplicate |= origin.replace(val.to_string()).is_some();
             } else if kl == "x-ordr-local" && val == "1" {
                 has_local_hdr = true;
             } else if kl == "transfer-encoding" {
@@ -361,12 +380,33 @@ fn handle_client(
         }
     }
 
+    // The guards below judge one value each. Two would let a second one slip past them.
+    if has_duplicate {
+        write_private_response(&mut stream, "400 Bad Request", r#"{"error":"Duplicate Host or Origin header"}"#);
+        let _ = stream.shutdown(Shutdown::Both);
+        return;
+    }
     // Host guard (anti DNS-rebinding): exact loopback names only.
     if let Some(ref h) = host {
         if !is_allowed_host(h) {
             write_response(&mut stream, "403 Forbidden", ALLOWED_ORIGINS[0], r#"{"error":"Host not allowed"}"#);
             return;
         }
+    }
+    // Personal save data: same-origin only. Checked before the TMO.GG allowance below, and never
+    // answered with any CORS header.
+    if path == "/api/saves" || path.starts_with("/api/saves/") {
+        let is_local = origin.as_deref().map(|o| is_local_ui_origin(o, bound_port));
+        let (status, body) = if host.is_none() {
+            ("400 Bad Request", r#"{"error":"Host required"}"#.to_string())
+        } else if method == "POST" && has_transfer_encoding {
+            ("501 Not Implemented", r#"{"error":"Transfer-Encoding not supported"}"#.to_string())
+        } else {
+            handle_saves(method, path, is_local, has_local_hdr, saves)
+        };
+        write_private_response(&mut stream, status, &body);
+        let _ = stream.shutdown(Shutdown::Both);
+        return;
     }
     // Origin guard: reject untrusted cross-origin callers.
     let reply_origin = match origin.as_deref() {
@@ -603,7 +643,7 @@ fn handle_client(
 
     match (method, path) {
         ("GET", "/") | ("GET", "/helper") => {
-            write_html_response(&mut stream, HELPER_UI_HTML);
+            write_html_response(&mut stream, helper_ui_html());
         }
         ("GET", "/api/catalog") => {
             let body = catalog
@@ -675,6 +715,50 @@ fn handle_client(
         }
     }
     let _ = stream.shutdown(Shutdown::Both);
+}
+
+/// `is_local` is `None` when the request has no Origin header.
+fn handle_saves(
+    method: &str,
+    path: &str,
+    is_local: Option<bool>,
+    has_local_hdr: bool,
+    saves: &Arc<Mutex<SaveManager>>,
+) -> (&'static str, String) {
+    let forbidden = ("403 Forbidden", r#"{"error":"Local UI access required"}"#.to_string());
+    if is_local == Some(false) {
+        return forbidden;
+    }
+    let lang = crate::current_lang();
+    if method == "GET" && path == "/api/saves" {
+        return ("200 OK", lock(saves).to_json(lang));
+    }
+    if method != "POST" {
+        return ("404 Not Found", r#"{"error":"Not found"}"#.to_string());
+    }
+    if is_local != Some(true) || !has_local_hdr {
+        return forbidden;
+    }
+    if path == "/api/saves/backup-now" {
+        let report = lock(saves).backup_now();
+        let status = if report.error.is_some() { "500 Internal Server Error" } else { "200 OK" };
+        return (status, result_json(report.ok(), &report.message(lang), report.created));
+    }
+    let Some(id) = path.strip_prefix("/api/saves/restore/") else {
+        return ("404 Not Found", r#"{"error":"Not found"}"#.to_string());
+    };
+    match crate::restore_save(saves, id) {
+        Ok(entry) => ("200 OK", result_json(true, &restored_message(&entry, lang), 0)),
+        Err(e) => {
+            let status = match e {
+                SaveError::InvalidId => "400 Bad Request",
+                SaveError::NotFound => "404 Not Found",
+                SaveError::Busy | SaveError::Corrupt => "409 Conflict",
+                _ => "500 Internal Server Error",
+            };
+            (status, result_json(false, &e.message(lang), 0))
+        }
+    }
 }
 
 fn handle_save_preset(
@@ -1061,6 +1145,23 @@ fn write_binary_response(
     let _ = stream.write_all(body);
 }
 
+/// JSON reply that no other origin may read or embed.
+fn write_private_response(stream: &mut TcpStream, status: &str, body: &str) {
+    let resp = format!(
+        "HTTP/1.1 {status}\r\n\
+         Content-Type: application/json; charset=utf-8\r\n\
+         Content-Length: {len}\r\n\
+         Cache-Control: no-store\r\n\
+         X-Content-Type-Options: nosniff\r\n\
+         Cross-Origin-Resource-Policy: same-origin\r\n\
+         Vary: Origin\r\n\
+         Connection: close\r\n\r\n\
+         {body}",
+        len = body.len()
+    );
+    let _ = stream.write_all(resp.as_bytes());
+}
+
 fn write_response(stream: &mut TcpStream, status: &str, origin: &str, body: &str) {
     let resp = format!(
         "HTTP/1.1 {status}\r\n\
@@ -1083,7 +1184,6 @@ fn write_response(stream: &mut TcpStream, status: &str, origin: &str, body: &str
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
 
     struct TestServer {
         srv: LocalServer,
@@ -1109,6 +1209,11 @@ mod tests {
             let pins = Arc::new(PinStore::new(pins_dir.join("pins.json")));
             let presets = Arc::new(PresetStore::new(pins_dir.join("presets.json")));
             let clears_path = pins_dir.join("clears.json");
+            let saves = Arc::new(Mutex::new(SaveManager::new(
+                pins_dir.join("CustomMapData"),
+                pins_dir.join("save_backups"),
+                pins_dir.join("save_config.json"),
+            )));
             let shared = Arc::new(RwLock::new(Snapshot {
                 attached: true,
                 in_game: true,
@@ -1137,7 +1242,7 @@ mod tests {
                 PostChatOutcome::CopiedOnly
             });
             // Port 0: never collides with a running app or a parallel test.
-            let srv = LocalServer::start(0, shared, catalog, pins, presets, clears_path, handler)
+            let srv = LocalServer::start(0, shared, catalog, pins, presets, saves, clears_path, handler)
                 .expect("start test server");
             Self { srv, captured, pins_dir }
         }
@@ -1207,6 +1312,8 @@ mod tests {
         assert!(r_ui.contains("frame-ancestors 'none'"));
         assert!(r_ui.contains("X-Content-Type-Options: nosniff"));
         assert!(r_ui.contains("ORDR 로컬 조합도우미"));
+        // The embedded copy is compressed. What is served must be the source file, byte for byte.
+        assert!(r_ui.split_once("\r\n\r\n").unwrap().1 == include_str!("helper_ui.html"));
 
         let r_live = t.get("/api/live", &host, None);
         assert!(r_live.starts_with("HTTP/1.1 200 OK"));
@@ -1425,6 +1532,75 @@ mod tests {
     }
 
     #[test]
+    fn saves_api_is_same_origin_only() {
+        let t = TestServer::start();
+        let host = format!("127.0.0.1:{}", t.srv.port());
+        let local = format!("http://{}", host);
+        let set = t.pins_dir.join("CustomMapData/ORDR2/ORDR2_Tester#1");
+        std::fs::create_dir_all(&set).unwrap();
+        let old = std::time::SystemTime::now() - Duration::from_secs(60);
+        let write_set = |value: &str| {
+            for (name, v) in [("(indice).txt", "1"), ("0.txt", value), ("(attribute).txt", "-77")] {
+                let text = format!("call BlzSetAbilityTooltip('AZZZ',\"{}\", 0)", v);
+                std::fs::write(set.join(name), text).unwrap();
+                let f = std::fs::OpenOptions::new().write(true).open(set.join(name)).unwrap();
+                f.set_modified(old).unwrap();
+            }
+        };
+        write_set("first");
+
+        for origin in [None, Some(local.as_str())] {
+            let r = t.get("/api/saves", &host, origin);
+            assert!(r.starts_with("HTTP/1.1 200 OK"), "{}", r);
+            assert!(r.contains(r#""autoBackup":true"#) && r.contains(r#""mirrorDir":null"#));
+            assert!(!r.contains("Access-Control-Allow-Origin"));
+        }
+        for origin in ["https://tmo.gg", "https://evil.example", "null", "http://127.0.0.1:1"] {
+            let r = t.get("/api/saves", &host, Some(origin));
+            assert!(r.starts_with("HTTP/1.1 403 Forbidden"), "{} -> {}", origin, r);
+            assert!(!r.contains("Access-Control-Allow-Origin"));
+        }
+        let r = t.raw(&format!("OPTIONS /api/saves HTTP/1.1\r\nHost: {}\r\nOrigin: https://tmo.gg\r\n\r\n", host));
+        assert!(r.starts_with("HTTP/1.1 403 Forbidden"), "{}", r);
+        let r = t.get("/api/saves", "evil.example", None);
+        assert!(r.starts_with("HTTP/1.1 403 Forbidden"), "{}", r);
+
+        let post = |path: &str, headers: &str| {
+            t.raw(&format!("POST {} HTTP/1.1\r\nHost: {}\r\n{}Content-Length: 0\r\n\r\n", path, host, headers))
+        };
+        let trusted = format!("Origin: {}\r\nX-ORDR-Local: 1\r\n", local);
+        for path in ["/api/saves/backup-now", "/api/saves/restore/1766000000_abcdef12_0"] {
+            for headers in [
+                String::new(),
+                "X-ORDR-Local: 1\r\n".to_string(),
+                format!("Origin: {}\r\n", local),
+                "Origin: https://tmo.gg\r\nX-ORDR-Local: 1\r\n".to_string(),
+                "Origin: https://evil.example\r\nX-ORDR-Local: 1\r\n".to_string(),
+            ] {
+                let r = post(path, &headers);
+                assert!(r.starts_with("HTTP/1.1 403 Forbidden"), "{} {} -> {}", path, headers, r);
+            }
+        }
+        assert!(!t.pins_dir.join("save_backups").exists());
+
+        let r = post("/api/saves/backup-now", &trusted);
+        assert!(r.starts_with("HTTP/1.1 200 OK") && r.contains(r#""created":1"#), "{}", r);
+        let r = t.get("/api/saves", &host, None);
+        assert!(r.contains(r#""totalBackups":1"#) && r.contains("Tester#1"), "{}", r);
+        let id = r.split(r#""id":""#).nth(1).unwrap().split('"').next().unwrap().to_string();
+
+        write_set("second");
+        let r = post(&format!("/api/saves/restore/{}", id), &trusted);
+        assert!(r.starts_with("HTTP/1.1 200 OK") && r.contains(r#""ok":true"#), "{}", r);
+        assert!(std::fs::read_to_string(set.join("0.txt")).unwrap().contains("first"));
+        let r = post("/api/saves/restore/1766000000_abcdef12_0", &trusted);
+        assert!(r.starts_with("HTTP/1.1 404 Not Found"), "{}", r);
+        let r = post("/api/saves/restore/..%2F..%2Fetc", &trusted);
+        assert!(r.starts_with("HTTP/1.1 400 Bad Request"), "{}", r);
+        t.srv.stop();
+    }
+
+    #[test]
     fn dns_rebinding_hosts_are_rejected() {
         let t = TestServer::start();
         for bad in [
@@ -1440,6 +1616,35 @@ mod tests {
         let r = t.get("/warcraft3/postchat/rebecca", "127.0.0.1.evil.example", Some("https://tmo.gg"));
         assert!(r.starts_with("HTTP/1.1 403 Forbidden"));
         assert!(t.captured.lock().unwrap().is_empty());
+        t.srv.stop();
+    }
+
+    #[test]
+    fn duplicate_or_missing_security_headers_are_rejected() {
+        let t = TestServer::start();
+        let host = format!("127.0.0.1:{}", t.srv.port());
+        let origins = [format!("http://{}", host), "https://evil.example".to_string()];
+        for path in ["/api/saves", "/status", "/warcraft3/postchat/rebecca"] {
+            for (h1, h2) in [(host.as_str(), "evil.example"), ("evil.example", host.as_str()), (&host, &host)] {
+                let r = t.raw(&format!("GET {} HTTP/1.1\r\nHost: {}\r\nhost: {}\r\n\r\n", path, h1, h2));
+                assert!(r.starts_with("HTTP/1.1 400 Bad Request"), "{}", r);
+            }
+            for (o1, o2) in [(&origins[0], &origins[1]), (&origins[1], &origins[0])] {
+                let r = t.raw(&format!(
+                    "GET {} HTTP/1.1\r\nHost: {}\r\nOrigin: {}\r\nORIGIN: {}\r\n\r\n",
+                    path, host, o1, o2
+                ));
+                assert!(r.starts_with("HTTP/1.1 400 Bad Request"), "{}", r);
+            }
+        }
+        let r = t.raw("GET /api/saves HTTP/1.1\r\n\r\n");
+        assert!(r.starts_with("HTTP/1.1 400 Bad Request"), "{}", r);
+        let r = t.raw(&format!(
+            "POST /api/saves/backup-now HTTP/1.1\r\nHost: {}\r\nOrigin: {}\r\nX-ORDR-Local: 1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
+            host, origins[0]
+        ));
+        assert!(r.starts_with("HTTP/1.1 501 Not Implemented"), "{}", r);
+        assert!(!t.pins_dir.join("save_backups").exists() && t.captured.lock().unwrap().is_empty());
         t.srv.stop();
     }
 

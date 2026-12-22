@@ -5,6 +5,7 @@ mod pins;
 mod presets;
 mod reader;
 mod rules;
+mod saves;
 mod scanner;
 mod server;
 
@@ -12,9 +13,9 @@ use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use clears::ClearTracker;
 use map_extract::{
@@ -22,6 +23,7 @@ use map_extract::{
     MapCatalog, MapCatalogWatcher,
 };
 use reader::{Snapshot, WC3Reader};
+use saves::{lock, SaveBackupEntry, SaveError, SaveManager};
 use server::{LocalServer, PostChatOutcome, DEFAULT_PORT};
 
 extern "C" {
@@ -37,6 +39,8 @@ extern "C" {
         open_window_on_launch: i32,
     );
     fn menubar_notify_clears_changed();
+    fn menubar_notify_saves_changed();
+    fn menubar_update_saves_summary(line: *const c_char, has_warning: i32);
     fn menubar_set_session_guard(active: i32);
     fn menubar_get_lang() -> i32;
     fn menubar_update(
@@ -58,6 +62,10 @@ static AUTO_CHAT_ENABLED: AtomicBool = AtomicBool::new(false);
 static GUARD_ENABLED: AtomicBool = AtomicBool::new(true);
 static CURRENT_LANG: AtomicU8 = AtomicU8::new(0);
 static MANUAL_CLEAR_REQUESTED: AtomicBool = AtomicBool::new(false);
+static SAVES_SCAN_REQUESTED: AtomicBool = AtomicBool::new(false);
+/// Set after a restore: the changed files in `CustomMapData` are not a save made by the game.
+static SAVES_RESTORED_FLAG: AtomicBool = AtomicBool::new(false);
+static SHARED_SAVES: OnceLock<Arc<Mutex<SaveManager>>> = OnceLock::new();
 static SHARED_SNAP: OnceLock<Arc<RwLock<Snapshot>>> = OnceLock::new();
 
 extern "C" fn handle_rescan() {
@@ -66,6 +74,15 @@ extern "C" fn handle_rescan() {
 
 extern "C" fn handle_quit() {
     SHUTDOWN_REQUESTED.store(true, Ordering::Relaxed);
+    // Let a running backup or restore finish, but never hang on an unresponsive disk.
+    if let Some(saves) = SHARED_SAVES.get() {
+        for _ in 0..30 {
+            if saves.try_lock().is_ok() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
 }
 
 extern "C" fn handle_autochat_changed(enabled: i32) {
@@ -79,6 +96,10 @@ extern "C" fn handle_guard_changed(enabled: i32) {
 extern "C" fn handle_lang_changed(lang: i32) {
     let clamped = if (0..=3).contains(&lang) { lang as u8 } else { 1 };
     CURRENT_LANG.store(clamped, Ordering::Relaxed);
+}
+
+fn current_lang() -> u8 {
+    CURRENT_LANG.load(Ordering::Relaxed)
 }
 
 fn lang_code_str(lang: u8) -> &'static str {
@@ -98,6 +119,153 @@ fn tr(lang: u8, ko: &'static str, en: &'static str, ja: &'static str, zh: &'stat
         2 => ja,
         3 => zh,
         _ => en,
+    }
+}
+
+/// Restores a backup and tells the clear tracker that this was not the game saving.
+fn restore_save(saves: &Mutex<SaveManager>, id: &str) -> Result<SaveBackupEntry, SaveError> {
+    let restored = saves::restore_backup(saves, id);
+    if restored.is_ok() {
+        SAVES_RESTORED_FLAG.store(true, Ordering::Release);
+    }
+    restored
+}
+
+// MARK: - Save backup FFI (menubar_saves.m). These may wait for file I/O, so the native UI only
+// calls them from its background queues. Returned strings are released with `ordr_free_str`.
+
+fn into_c_string(s: String) -> *mut c_char {
+    CString::new(s).unwrap_or_default().into_raw()
+}
+
+fn with_saves(f: impl FnOnce(&Mutex<SaveManager>, u8) -> String) -> *mut c_char {
+    into_c_string(SHARED_SAVES.get().map_or_else(|| "{}".to_string(), |saves| f(saves, current_lang())))
+}
+
+/// Copies a C string argument: `Ok(None)` for NULL, `Err` for invalid UTF-8.
+///
+/// # Safety
+/// `ptr` must be NULL or point to a NUL-terminated string.
+unsafe fn c_arg(ptr: *const c_char) -> Result<Option<String>, SaveError> {
+    if ptr.is_null() {
+        return Ok(None);
+    }
+    let text = unsafe { CStr::from_ptr(ptr) }.to_str().map_err(|_| SaveError::UnsafePath)?;
+    Ok(Some(text.to_string()))
+}
+
+#[no_mangle]
+pub extern "C" fn ordr_saves_snapshot_json() -> *mut c_char {
+    with_saves(|m, lang| lock(m).to_json(lang))
+}
+
+/// Scans again before answering, so the reply is as fresh as the "refreshed" note claims.
+#[no_mangle]
+pub extern "C" fn ordr_saves_refresh_json() -> *mut c_char {
+    with_saves(|m, lang| {
+        let mut m = lock(m);
+        m.refresh();
+        m.to_json(lang)
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn ordr_saves_backup_now() -> *mut c_char {
+    with_saves(|m, lang| {
+        let report = lock(m).backup_now();
+        saves::result_json(report.ok(), &report.message(lang), report.created)
+    })
+}
+
+/// # Safety
+/// `id` must be NULL or point to a NUL-terminated string.
+#[no_mangle]
+pub unsafe extern "C" fn ordr_saves_restore(id: *const c_char) -> *mut c_char {
+    let id = unsafe { c_arg(id) }.ok().flatten().unwrap_or_default();
+    with_saves(|m, lang| match restore_save(m, &id) {
+        Ok(entry) => saves::result_json(true, &saves::restored_message(&entry, lang), 0),
+        Err(e) => saves::result_json(false, &e.message(lang), 0),
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn ordr_saves_set_auto_backup(enabled: i32) -> i32 {
+    SHARED_SAVES.get().is_some_and(|s| lock(s).set_auto_backup(enabled != 0).is_ok()) as i32
+}
+
+/// NULL clears the folder. A path that is not valid UTF-8 is an error and changes nothing.
+///
+/// # Safety
+/// `path` must be NULL or point to a NUL-terminated string.
+#[no_mangle]
+pub unsafe extern "C" fn ordr_saves_set_mirror_dir(path: *const c_char) -> *mut c_char {
+    let dir = unsafe { c_arg(path) };
+    with_saves(|m, lang| match dir.and_then(|d| saves::set_mirror_dir(m, d.as_deref())) {
+        Ok(()) => {
+            let m = lock(m);
+            saves::result_json(m.mirror_ok(), m.mirror_message(lang), 0)
+        }
+        Err(e) => saves::result_json(false, &e.message(lang), 0),
+    })
+}
+
+/// # Safety
+/// `ptr` must be NULL or a string returned by one of the functions above, not freed before.
+#[no_mangle]
+pub unsafe extern "C" fn ordr_free_str(ptr: *mut c_char) {
+    if !ptr.is_null() {
+        drop(unsafe { CString::from_raw(ptr) });
+    }
+}
+
+/// Seconds between `CustomMapData` scans for new, complete save sets.
+const SAVES_SCAN_INTERVAL: Duration = Duration::from_secs(2);
+const SAVES_POLL_INTERVAL: Duration = Duration::from_millis(400);
+
+/// Watches the local save sets on its own thread, apart from live match polling.
+fn run_save_watcher(saves: Arc<Mutex<SaveManager>>, headless: bool) {
+    let mut last_scan: Option<Instant> = None;
+    let mut last_shown: Option<(u64, u8)> = None;
+    let mut last_line = String::new();
+    while !SHUTDOWN_REQUESTED.load(Ordering::Relaxed) {
+        let requested = SAVES_SCAN_REQUESTED.swap(false, Ordering::Relaxed);
+        let lang = current_lang();
+        let update = {
+            let mut m = lock(&saves);
+            if requested || last_scan.map_or(true, |t| t.elapsed() >= SAVES_SCAN_INTERVAL) {
+                m.tick();
+                last_scan = Some(Instant::now());
+            }
+            let shown = Some((m.revision(), lang));
+            (last_shown != shown).then(|| {
+                last_shown = shown;
+                m.summary_line(lang)
+            })
+        };
+        if let Some((line, warning)) = update {
+            if headless {
+                if line != last_line {
+                    eprintln!("[ordr_helper_mac] {}", line);
+                }
+            } else {
+                let c_line = CString::new(line.as_str()).unwrap_or_default();
+                unsafe {
+                    menubar_update_saves_summary(c_line.as_ptr(), warning as i32);
+                    menubar_notify_saves_changed();
+                }
+            }
+            last_line = line;
+        }
+        thread::sleep(SAVES_POLL_INTERVAL);
+    }
+}
+
+/// Keeps the extra backup folder in sync. A separate thread, so that a stalled external or network
+/// drive cannot even delay automatic local backups.
+fn run_mirror_sync(saves: Arc<Mutex<SaveManager>>) {
+    while !SHUTDOWN_REQUESTED.load(Ordering::Relaxed) {
+        saves::sync_mirror(&saves);
+        thread::sleep(SAVES_POLL_INTERVAL);
     }
 }
 
@@ -377,6 +545,8 @@ fn main() {
     let default_clears_path = PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into()))
         .join("Library/Application Support/ordr_helper_mac/clears.json");
     let _ = SHARED_SNAP.set(Arc::clone(&shared));
+    let shared_saves = Arc::new(Mutex::new(SaveManager::new_default()));
+    let _ = SHARED_SAVES.set(Arc::clone(&shared_saves));
 
     let postchat_handler = Arc::new(move |snap: &Snapshot, cmd: &str| -> PostChatOutcome {
         let want_auto = AUTO_CHAT_ENABLED.load(Ordering::Relaxed) && snap.in_game && snap.pid > 0;
@@ -405,6 +575,7 @@ fn main() {
         Arc::clone(&shared_catalog),
         Arc::clone(&shared_pins),
         Arc::clone(&shared_presets),
+        Arc::clone(&shared_saves),
         default_clears_path,
         postchat_handler,
     ) {
@@ -418,6 +589,16 @@ fn main() {
     if headless {
         eprintln!("[ordr_helper_mac] headless mode · {}", server_status);
     }
+
+    let mirror_saves = Arc::clone(&shared_saves);
+    thread::Builder::new()
+        .name("save-mirror".into())
+        .spawn(move || run_mirror_sync(mirror_saves))
+        .expect("failed to start save mirror thread");
+    thread::Builder::new()
+        .name("save-backup".into())
+        .spawn(move || run_save_watcher(shared_saves, headless))
+        .expect("failed to start save backup thread");
 
     let shared_bg = Arc::clone(&shared);
     let catalog_bg = Arc::clone(&shared_catalog);
@@ -465,6 +646,9 @@ fn main() {
                 map_scan_ticks += 1;
                 let game_toggled = snap.in_game != last_in_game;
                 last_in_game = snap.in_game;
+                if rescan_now || game_toggled {
+                    SAVES_SCAN_REQUESTED.store(true, Ordering::Relaxed);
+                }
                 if rescan_now || game_toggled || map_scan_ticks >= MAP_SCAN_INTERVAL_TICKS {
                     map_scan_ticks = 0;
                     if let Some(updated_cat) = map_watcher.refresh(snap.in_game, rescan_now) {
@@ -480,7 +664,11 @@ fn main() {
 
                 // Observe match state BEFORE publishing elapsed time & milestones so the first tick
                 // of a brand-new session never exposes the previous session's elapsed clock.
+                if SAVES_RESTORED_FLAG.swap(false, Ordering::AcqRel) {
+                    tracker.refresh_baseline();
+                }
                 if let Some(ev) = tracker.observe(&snap) {
+                    SAVES_SCAN_REQUESTED.store(true, Ordering::Relaxed);
                     if headless {
                         eprintln!(
                             "[ordr_helper_mac] clear auto-saved (#{} -> {}): {}",
