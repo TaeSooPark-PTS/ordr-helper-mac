@@ -12,6 +12,8 @@
 > ⬇️ **[ordr_helper_mac v0.8.1 바로 다운로드 (.zip)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/download/v0.8.1/ordr_helper_mac.zip)** · [업데이트 내역 보기 (v0.8.1)](https://github.com/TaeSooPark-PTS/ordr-helper-mac/releases/tag/v0.8.1)  
 > macOS 14 이상 · 애플 실리콘(M 시리즈 전체) & 인텔 맥 모두 지원 · 4개 국어(한국어 / English / 日本語 / 简体中文) 자동 전환
 
+**[바이러스 검사 결과서 · v0.8.1](docs/virustotal-v0.8.1.md)** · VirusTotal 탐지 결과 (2026-12-22) · 배포 ZIP **0/66** · 압축 해제한 실행 파일 **0/59**
+
 ![실시간 목표 조합 플래너 메인 화면](docs/screenshots/helper-planner.png)
 
 ---
